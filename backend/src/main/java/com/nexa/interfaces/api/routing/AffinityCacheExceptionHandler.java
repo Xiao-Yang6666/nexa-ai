@@ -3,7 +3,6 @@ package com.nexa.interfaces.api.routing;
 import com.nexa.domain.kernel.DomainException;
 
 import com.nexa.domain.routing.exception.AffinityPersistenceException;
-import com.nexa.domain.routing.exception.AutoGroupsNotEnabledException;
 import com.nexa.domain.routing.exception.InvalidAffinityParameterException;
 import com.nexa.interfaces.web.ApiResponse;
 import org.springframework.http.HttpStatus;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * <p>状态码映射：
  * <ul>
  *   <li>{@link InvalidAffinityParameterException} → 400（清空缺 all/rule_name、统计缺 rule_name/key_fp 等）</li>
- *   <li>{@link AutoGroupsNotEnabledException} → 400（auto 分组未启用，请求语义不可满足）</li>
  *   <li>{@link AffinityPersistenceException} → 502（缓存/规则持久化或 JSON 编解码故障，本服务正常但数据层故障）</li>
  *   <li>请求体不可读（非法 JSON）→ 400</li>
  * </ul>
@@ -41,17 +39,6 @@ public class AffinityCacheExceptionHandler {
      */
     @ExceptionHandler(InvalidAffinityParameterException.class)
     public ResponseEntity<ApiResponse<Void>> handleInvalidParameter(InvalidAffinityParameterException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
-    }
-
-    /**
-     * auto 分组未启用 → 400。
-     *
-     * @param e auto 分组未启用异常
-     * @return 400 错误信封
-     */
-    @ExceptionHandler(AutoGroupsNotEnabledException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAutoGroupsNotEnabled(AutoGroupsNotEnabledException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
     }
 
