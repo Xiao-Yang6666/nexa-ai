@@ -1,6 +1,6 @@
 package com.nexa.interfaces.api.publicsite;
 
-import com.nexa.application.publicsite.QuerySiteStatusUseCase;
+import com.nexa.application.publicsite.PublicSiteQueryService;
 import com.nexa.interfaces.web.ApiResponse;
 import com.nexa.interfaces.api.publicsite.dto.StatusAggregateVO;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,13 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/status")
 public class PublicStatusController {
 
-    private final QuerySiteStatusUseCase querySiteStatusUseCase;
+    private final PublicSiteQueryService publicSiteQueryService;
 
     /**
-     * @param querySiteStatusUseCase 公开状态聚合查询用例（F-4039）
+     * @param publicSiteQueryService 公开站点查询服务（F-4039）
      */
-    public PublicStatusController(QuerySiteStatusUseCase querySiteStatusUseCase) {
-        this.querySiteStatusUseCase = querySiteStatusUseCase;
+    public PublicStatusController(PublicSiteQueryService publicSiteQueryService) {
+        this.publicSiteQueryService = publicSiteQueryService;
     }
 
     /**
@@ -36,6 +36,6 @@ public class PublicStatusController {
      */
     @GetMapping
     public ApiResponse<StatusAggregateVO> status() {
-        return ApiResponse.okData(StatusAggregateVO.from(querySiteStatusUseCase.query()));
+        return ApiResponse.okData(StatusAggregateVO.from(publicSiteQueryService.siteStatus()));
     }
 }

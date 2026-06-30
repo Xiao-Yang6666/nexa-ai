@@ -1,7 +1,6 @@
 package com.nexa.interfaces.api.routing;
 
-import com.nexa.application.routing.ClearAffinityCacheUseCase;
-import com.nexa.application.routing.QueryAffinityUsageUseCase;
+import com.nexa.application.routing.AffinityCacheService;
 import com.nexa.interfaces.web.ApiResponse;
 import com.nexa.domain.security.rbac.AuthLevel;
 import com.nexa.interfaces.security.annotation.RequireRole;
@@ -30,17 +29,13 @@ import java.util.Map;
 @RequireRole(AuthLevel.ADMIN)
 public class AffinityCacheController {
 
-    private final ClearAffinityCacheUseCase clearUseCase;
-    private final QueryAffinityUsageUseCase queryUsageUseCase;
+    private final AffinityCacheService affinityCacheService;
 
     /**
-     * @param clearUseCase      清空缓存用例
-     * @param queryUsageUseCase 用量统计查询用例
+     * @param affinityCacheService 亲和缓存应用服务（清空 + 用量查询）
      */
-    public AffinityCacheController(ClearAffinityCacheUseCase clearUseCase,
-                                  QueryAffinityUsageUseCase queryUsageUseCase) {
-        this.clearUseCase = clearUseCase;
-        this.queryUsageUseCase = queryUsageUseCase;
+    public AffinityCacheController(AffinityCacheService affinityCacheService) {
+        this.affinityCacheService = affinityCacheService;
     }
 
     /**
@@ -56,7 +51,7 @@ public class AffinityCacheController {
     public ApiResponse<Map<String, Object>> clear(@RequestBody Map<String, Object> request) {
         Boolean all = request.containsKey("all") ? (Boolean) request.get("all") : null;
         String ruleName = (String) request.get("rule_name");
-        long deleted = clearUseCase.execute(all, ruleName);
+        long deleted = affinityCacheService.clear(all, ruleName);
         return ApiResponse.okData(Map.of("deleted", deleted));
     }
 
@@ -76,7 +71,7 @@ public class AffinityCacheController {
     public ApiResponse<Map<String, Object>> queryUsage(@RequestParam("rule_name") String ruleName,
                                                        @RequestParam("key_fp") String keyFp,
                                                        @RequestParam(value = "using_group", required = false) String usingGroup) {
-        return queryUsageUseCase.execute(ruleName, keyFp, usingGroup)
+        return affinityCacheService.queryUsage(ruleName, keyFp, usingGroup)
                 .map(ApiResponse::okData)
                 .orElseGet(() -> ApiResponse.okData(null));
     }

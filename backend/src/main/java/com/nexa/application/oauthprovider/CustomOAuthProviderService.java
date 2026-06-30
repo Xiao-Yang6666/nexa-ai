@@ -1,6 +1,9 @@
 package com.nexa.application.oauthprovider;
 
+import com.nexa.application.oauthprovider.command.SaveCustomOAuthProviderCommand;
+import com.nexa.application.oauthprovider.port.OidcDiscoveryClient;
 import com.nexa.domain.oauthprovider.exception.CustomOAuthProviderNotFoundException;
+import com.nexa.domain.oauthprovider.exception.InvalidCustomOAuthProviderException;
 import com.nexa.domain.oauthprovider.model.CustomOAuthProvider;
 import com.nexa.domain.oauthprovider.repository.CustomOAuthProviderRepository;
 import com.nexa.domain.oauthprovider.vo.OAuthEndpoints;
@@ -8,26 +11,48 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import com.nexa.application.oauthprovider.command.SaveCustomOAuthProviderCommand;
 
 /**
- * 自定义 OAuth provider 管理用例（应用服务，F-1024 CRUD，RootAuth）。
+ * 自定义 OAuth provider 应用服务（F-1023 discovery / F-1024 CRUD，RootAuth）。
  *
- * <p>编排 provider 配置的增删改查事务边界：创建/更新经聚合 {@link CustomOAuthProvider} 充血校验后落库；
- * 列表/删除直接走仓储。业务不变量（字段校验、端点合法、密钥保留语义）全在 domain，本类只编排
- * （backend-engineer §2.1）。对齐 openapi {@code /api/custom-oauth-provider}（GET/POST/PUT）与
- * {@code /api/custom-oauth-provider/{id}}（DELETE）。</p>
+ * <p>合并自原 {@code FetchOidcDiscoveryUseCase} + {@code ManageCustomOAuthProviderUseCase}：同属自定义
+ * provider 配置闭环（拉取 discovery 辅助配置 + provider 本体增删改查），按内聚度归一为单一服务。
+ * 业务不变量（字段校验、端点合法、密钥保留语义）全在 domain，本类只编排（backend-engineer §2.1）。
+ * 对齐 openapi {@code /api/custom-oauth-provider*}。</p>
  */
 @Service
-public class ManageCustomOAuthProviderUseCase {
+public class CustomOAuthProviderService {
 
+    private final OidcDiscoveryClient discoveryClient;
     private final CustomOAuthProviderRepository repository;
 
     /**
-     * @param repository 自定义 provider 仓储（domain 接口）
+     * @param discoveryClient OIDC discovery 拉取端口（基础设施实现）
+     * @param repository      自定义 provider 仓储（domain 接口）
      */
-    public ManageCustomOAuthProviderUseCase(CustomOAuthProviderRepository repository) {
+    public CustomOAuthProviderService(OidcDiscoveryClient discoveryClient,
+                                      CustomOAuthProviderRepository repository) {
+        this.discoveryClient = discoveryClient;
         this.repository = repository;
+    }
+
+    /**
+     * 按 issuer 拉取 discovery 端点（F-1023 POST /discovery）。
+     *
+     * @param issuer OIDC issuer 基址
+     * @return 归一化的端点三元组
+     * @throws InvalidCustomOAuthProviderException issuer 为空 / 非法
+     */
+    public OAuthEndpoints fetchDiscovery(String issuer) {
+        String v = issuer == null ? null : issuer.trim();
+        if (v == null || v.isEmpty()) {
+            throw new InvalidCustomOAuthProviderException("issuer must not be blank");
+        }
+        if (!(v.startsWith("http://") || v.startsWith("https://"))) {
+            throw new InvalidCustomOAuthProviderException("issuer must be an http(s) URL");
+        }
+        // 拉取失败（网络/解析/缺字段）在 client 内 wrap 带 issuer 上下文抛出，不在此吞错。
+        return discoveryClient.fetch(v);
     }
 
     /**
@@ -80,7 +105,7 @@ public class ManageCustomOAuthProviderUseCase {
     /**
      * 删除 provider（F-1024 DELETE）。
      *
-     * <p>幂等友好：先确认存在再删（不存在抛 404，避免静默成功掩盖误操作）。删除后用 该 provider 的
+     * <p>幂等友好：先确认存在再删（不存在抛 404，避免静默成功掩盖误操作）。删除后该 provider 的
      * 已有绑定不再能登录（绑定记录残留由后续清理策略处理，本切片只删 provider 配置本身）。</p>
      *
      * @param id provider 主键

@@ -1,8 +1,7 @@
 package com.nexa.interfaces.api.oauthprovider;
 
 import com.nexa.interfaces.web.ApiResponse;
-import com.nexa.application.oauthprovider.FetchOidcDiscoveryUseCase;
-import com.nexa.application.oauthprovider.ManageCustomOAuthProviderUseCase;
+import com.nexa.application.oauthprovider.CustomOAuthProviderService;
 import com.nexa.application.oauthprovider.command.SaveCustomOAuthProviderCommand;
 import com.nexa.domain.oauthprovider.model.CustomOAuthProvider;
 import com.nexa.domain.oauthprovider.vo.OAuthEndpoints;
@@ -27,8 +26,8 @@ import java.util.List;
  *
  * <p>承载 root 端的自定义 provider 配置端点（对齐 openapi {@code /api/custom-oauth-provider*}）：
  * <ul>
- *   <li>{@code POST /api/custom-oauth-provider/discovery}（F-1023）→ {@link FetchOidcDiscoveryUseCase}</li>
- *   <li>{@code GET  /api/custom-oauth-provider}（F-1024 列表）→ {@link ManageCustomOAuthProviderUseCase#list}</li>
+ *   <li>{@code POST /api/custom-oauth-provider/discovery}（F-1023）→ {@link CustomOAuthProviderService#fetchDiscovery}</li>
+ *   <li>{@code GET  /api/custom-oauth-provider}（F-1024 列表）→ {@link CustomOAuthProviderService#list}</li>
  *   <li>{@code POST /api/custom-oauth-provider}（F-1024 创建）→ {@code save}（id=null）</li>
  *   <li>{@code PUT  /api/custom-oauth-provider}（F-1024 更新）→ {@code save}（id 非空）</li>
  *   <li>{@code DELETE /api/custom-oauth-provider/{id}}（F-1024 删除）→ {@code delete}</li>
@@ -47,17 +46,13 @@ import java.util.List;
 @RequestMapping("/api/custom-oauth-provider")
 public class CustomOAuthProviderController {
 
-    private final FetchOidcDiscoveryUseCase fetchOidcDiscoveryUseCase;
-    private final ManageCustomOAuthProviderUseCase manageUseCase;
+    private final CustomOAuthProviderService providerService;
 
     /**
-     * @param fetchOidcDiscoveryUseCase discovery 拉取用例（F-1023）
-     * @param manageUseCase             provider CRUD 用例（F-1024）
+     * @param providerService 自定义 provider 应用服务（discovery 拉取 + CRUD）
      */
-    public CustomOAuthProviderController(FetchOidcDiscoveryUseCase fetchOidcDiscoveryUseCase,
-                                         ManageCustomOAuthProviderUseCase manageUseCase) {
-        this.fetchOidcDiscoveryUseCase = fetchOidcDiscoveryUseCase;
-        this.manageUseCase = manageUseCase;
+    public CustomOAuthProviderController(CustomOAuthProviderService providerService) {
+        this.providerService = providerService;
     }
 
     /**
@@ -68,7 +63,7 @@ public class CustomOAuthProviderController {
      */
     @PostMapping("/discovery")
     public ApiResponse<DiscoveryVO> discovery(@Valid @RequestBody DiscoveryRequest request) {
-        OAuthEndpoints endpoints = fetchOidcDiscoveryUseCase.fetch(request.issuer());
+        OAuthEndpoints endpoints = providerService.fetchDiscovery(request.issuer());
         return ApiResponse.okData(DiscoveryVO.from(endpoints));
     }
 
@@ -79,7 +74,7 @@ public class CustomOAuthProviderController {
      */
     @GetMapping
     public ApiResponse<List<CustomOAuthProviderVO>> list() {
-        List<CustomOAuthProviderVO> data = manageUseCase.list().stream()
+        List<CustomOAuthProviderVO> data = providerService.list().stream()
                 .map(CustomOAuthProviderVO::from)
                 .toList();
         return ApiResponse.okData(data);
@@ -95,7 +90,7 @@ public class CustomOAuthProviderController {
      */
     @PostMapping
     public ApiResponse<Void> create(@Valid @RequestBody SaveCustomOAuthProviderRequest request) {
-        manageUseCase.save(toCommand(request, null));
+        providerService.save(toCommand(request, null));
         return ApiResponse.ok("create custom oauth provider success");
     }
 
@@ -111,7 +106,7 @@ public class CustomOAuthProviderController {
     @PutMapping
     public ApiResponse<Void> update(@Valid @RequestBody SaveCustomOAuthProviderRequest request) {
         // 更新必须带 id：缺 id 的 PUT 退化为创建语义无意义，此处显式以 body.id 定位（为空则用例按创建处理）。
-        manageUseCase.save(toCommand(request, request.id()));
+        providerService.save(toCommand(request, request.id()));
         return ApiResponse.ok("update custom oauth provider success");
     }
 
@@ -123,7 +118,7 @@ public class CustomOAuthProviderController {
      */
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable("id") long id) {
-        manageUseCase.delete(id);
+        providerService.delete(id);
         return ApiResponse.ok("delete custom oauth provider success");
     }
 

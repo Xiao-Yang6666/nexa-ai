@@ -3,12 +3,14 @@ package com.nexa.application.telegram;
 import com.nexa.application.account.port.AccountSettings;
 import com.nexa.application.account.port.DomainEventPublisher;
 import com.nexa.application.account.port.TokenIssuer;
-import com.nexa.domain.account.event.UserRegistered;
+import com.nexa.application.telegram.command.TelegramBindCommand;
+import com.nexa.application.telegram.command.TelegramLoginCommand;
+import com.nexa.application.telegram.port.TelegramSettings;
+import com.nexa.application.telegram.result.TelegramLoginResult;
 import com.nexa.domain.account.model.User;
 import com.nexa.domain.account.repository.UserRepository;
 import com.nexa.domain.account.vo.PasswordHasher;
 import com.nexa.domain.account.vo.Username;
-import com.nexa.application.telegram.port.TelegramSettings;
 import com.nexa.domain.telegram.exception.InvalidTelegramAuthException;
 import com.nexa.domain.telegram.exception.TelegramUserNotFoundException;
 import com.nexa.domain.telegram.model.TelegramBinding;
@@ -20,37 +22,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
-import com.nexa.application.telegram.command.TelegramLoginCommand;
-import com.nexa.application.telegram.result.TelegramLoginResult;
 
 /**
- * Telegram 登录/建号用例（应用服务，F-1051/F-1053）。
+ * Telegram 登录/绑定应用服务（F-1051 登录/建号、F-1052/F-1054 绑定、F-1053 HMAC 防伪）。
  *
- * <p>编排 Telegram Login Widget 回调的事务边界（与 {@code com.nexa.account.OAuthLoginUseCase} 同构，
- * 但走 HMAC 而非授权码）：
- * <ol>
- *   <li><b>开关闸门</b>：Telegram 登录未启用直接拒绝。</li>
- *   <li><b>HMAC 防伪</b>：用 {@link TelegramHmacVerifier#requireAuthentic} 校验回传 hash 与 Bot Token
- *       重算结果一致（F-1053）；不一致即拒绝（参数被篡改/伪造）。</li>
- *   <li><b>时效校验</b>：auth_date 超出有效窗口视为过期拒绝（防重放）。</li>
- *   <li><b>找绑定分两路</b>：据 telegram_id 查绑定仓储：
- *     <ul>
- *       <li>已绑定 → 取归属用户登录，刷新 last_login，签发令牌（newlyCreated=false）。</li>
- *       <li>未绑定 → 建本地账号（随机占位密码、common、启用）+ 建 Telegram 绑定，发注册事件，
- *           签发令牌（newlyCreated=true）。</li>
- *     </ul>
- *   </li>
- * </ol>
- * 业务规则（HMAC 校验、建号不变量、绑定不变量）在 domain 充血方法/领域服务上，本类只编排
- * （backend-engineer §2.1）。整个方法单事务：建号与建绑定原子，唯一索引兜底并发竞态。</p>
+ * <p>合并自原 {@code TelegramLoginUseCase} + {@code TelegramBindUseCase}：二者同属 Telegram Login Widget
+ * 鉴权闭环、共享 {@link TelegramBindingRepository}/{@link UserRepository}，且绑定原本就要复用登录的
+ * HMAC 前置校验。归一为单一服务后 {@code verifyAndParse} 降为私有方法，消除原来的用例间依赖。
+ * 业务规则（HMAC 校验、建号/绑定不变量）在 domain 充血方法/领域服务上，本类只编排（backend-engineer §2.1）。</p>
  *
- * <p>对齐 openapi {@code GET /api/oauth/telegram/login}（F-1051，security: []）；返回投影为
- * {@code UserVO}，token 不进 body（产品铁律）。邀请归因留待后续 wave（以 0 处理）。</p>
+ * <p>对齐 openapi {@code GET /api/oauth/telegram/login}（F-1051，security: []）与
+ * {@code GET /api/oauth/telegram/bind}（F-1052，sessionAuth）。token 不进 body（产品铁律）。</p>
  */
 @Service
-public class TelegramLoginUseCase {
+public class TelegramAuthService {
 
     /** OAuth/外部登录建号时随机占位密码字节数（与 account 聚合一致）。 */
     private static final int RANDOM_PASSWORD_BYTES = 24;
@@ -63,6 +51,7 @@ public class TelegramLoginUseCase {
     private final TelegramSettings telegramSettings;
     private final DomainEventPublisher eventPublisher;
 
+    // PLACEHOLDER_CTOR_AND_METHODS
     /**
      * @param telegramBindingRepository Telegram 绑定仓储（domain 接口）
      * @param userRepository            用户仓储（复用 account 域）
@@ -72,13 +61,13 @@ public class TelegramLoginUseCase {
      * @param telegramSettings          Telegram 设置（开关 + Bot Token + 时效窗口）
      * @param eventPublisher            领域事件发布端口（建号发 UserRegistered）
      */
-    public TelegramLoginUseCase(TelegramBindingRepository telegramBindingRepository,
-                                UserRepository userRepository,
-                                PasswordHasher passwordHasher,
-                                TokenIssuer tokenIssuer,
-                                AccountSettings accountSettings,
-                                TelegramSettings telegramSettings,
-                                DomainEventPublisher eventPublisher) {
+    public TelegramAuthService(TelegramBindingRepository telegramBindingRepository,
+                               UserRepository userRepository,
+                               PasswordHasher passwordHasher,
+                               TokenIssuer tokenIssuer,
+                               AccountSettings accountSettings,
+                               TelegramSettings telegramSettings,
+                               DomainEventPublisher eventPublisher) {
         this.telegramBindingRepository = telegramBindingRepository;
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
@@ -109,16 +98,55 @@ public class TelegramLoginUseCase {
     }
 
     /**
+     * 执行 Telegram 绑定到现有账号（F-1052/F-1054）。
+     *
+     * @param command 绑定命令（Login Widget 全部参数 + 会话用户 id）
+     * @throws InvalidTelegramAuthException   HMAC 校验失败 / 授权过期 / 未启用 / bindUserId 非法
+     * @throws TelegramUserNotFoundException  会话用户不存在
+     * @throws com.nexa.domain.telegram.exception.TelegramBindingConflictException
+     *         目标 Telegram 账号已被他人绑定（F-1054）
+     */
+    @Transactional
+    public void bind(TelegramBindCommand command) {
+        long userId = command.bindUserId();
+        if (userId <= 0L) {
+            // 绑定必须有合法会话身份（接口层从 @CurrentActor 注入），缺失/非法即拒。
+            throw new InvalidTelegramAuthException("telegram bind requires an authenticated user");
+        }
+
+        // ① HMAC 防伪（与登录同一前置校验，F-1053）。
+        TelegramAuthData authData = verifyAndParse(command.params());
+        TelegramId telegramId = authData.telegramId();
+
+        // ② 会话用户存在性（防御式：会话有效但用户被软删的边界）。
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new TelegramUserNotFoundException(
+                        "bind target user not found: " + userId));
+
+        // ③ 唯一性校验（F-1054）：telegram_id 已绑他人则冲突，绑本人则幂等。
+        Optional<TelegramBinding> existing = telegramBindingRepository.findByTelegramId(telegramId);
+        if (existing.isPresent()) {
+            // 归属另一用户 → 抛 TelegramBindingConflictException；归属本人 → 幂等通过。
+            existing.get().ensureOwnedBy(user.id());
+            return;
+        }
+
+        // ④ 未绑定 → 建归属会话用户的新绑定（唯一索引并发兜底）。
+        TelegramBinding binding = TelegramBinding.create(user.id(), telegramId);
+        telegramBindingRepository.save(binding);
+    }
+    // PLACEHOLDER_PRIVATE
+    /**
      * 开关闸门 + HMAC 防伪 + 时效校验 + 参数解析（F-1051/F-1053 的安全前置）。
      *
-     * <p>抽出复用：登录与绑定两个用例都必须先过这同一道校验。任何一步失败都抛
+     * <p>登录与绑定两条路径都先过这同一道校验。任何一步失败都抛
      * {@link InvalidTelegramAuthException}，由接口层统一映射 400。</p>
      *
      * @param params Login Widget 全部回传参数
      * @return 校验通过的授权数据
      * @throws InvalidTelegramAuthException 未启用 / 校验失败 / 过期 / 参数非法
      */
-    TelegramAuthData verifyAndParse(java.util.Map<String, String> params) {
+    private TelegramAuthData verifyAndParse(Map<String, String> params) {
         if (!telegramSettings.isTelegramLoginEnabled()) {
             // 开关关闭：不暴露具体配置，统一拒绝。
             throw new InvalidTelegramAuthException("telegram login is not enabled");
@@ -179,11 +207,8 @@ public class TelegramLoginUseCase {
         telegramBindingRepository.save(binding);
 
         // 发注册事件（带数据库 id），与普通注册一致的下游归因。
-        UserRegistered pending = savedUser.pullRegisteredEvent();
-        if (pending != null) {
-            eventPublisher.publish(new UserRegistered(
-                    savedUser.id(), pending.username(), pending.inviterId(), pending.occurredAt()));
-        }
+        // save 在入参聚合 newUser 上回填 id 并刷新事件，故从 newUser 取事件（savedUser 为重建对象不含事件）。
+        eventPublisher.publishAll(newUser.pullDomainEvents());
 
         savedUser.markLoggedIn(Instant.now().getEpochSecond());
         userRepository.save(savedUser);
@@ -244,4 +269,6 @@ public class TelegramLoginUseCase {
         }
         return sb.toString();
     }
+
+
 }

@@ -5,10 +5,9 @@ import com.nexa.domain.security.rbac.AuthenticatedActor;
 import com.nexa.interfaces.security.annotation.CurrentActor;
 import com.nexa.interfaces.security.annotation.RequireRole;
 import com.nexa.application.telegram.command.TelegramBindCommand;
-import com.nexa.application.telegram.TelegramBindUseCase;
 import com.nexa.application.telegram.command.TelegramLoginCommand;
 import com.nexa.application.telegram.result.TelegramLoginResult;
-import com.nexa.application.telegram.TelegramLoginUseCase;
+import com.nexa.application.telegram.TelegramAuthService;
 import com.nexa.interfaces.web.ApiResponse;
 import com.nexa.interfaces.api.telegram.dto.TelegramUserVO;
 import org.springframework.http.HttpStatus;
@@ -26,9 +25,9 @@ import java.util.Map;
  *
  * <p>承载 Telegram Login Widget 的两端点（区别于标准 OAuth 重定向回调，走 HMAC 校验）：
  * <ul>
- *   <li>{@code GET /api/oauth/telegram/login}（F-1051，security: []）→ {@link TelegramLoginUseCase}：
+ *   <li>{@code GET /api/oauth/telegram/login}（F-1051，security: []）→ {@link TelegramAuthService#login}：
  *       HMAC 校验后登录/建号，返回客户视图 {@link TelegramUserVO}（token 不进 body，产品铁律）。</li>
- *   <li>{@code GET /api/oauth/telegram/bind}（F-1052，sessionAuth）→ {@link TelegramBindUseCase}：
+ *   <li>{@code GET /api/oauth/telegram/bind}（F-1052，sessionAuth）→ {@link TelegramAuthService#bind}：
  *       已登录用户把当前 Telegram 账号绑到本账号，成功后 302 跳转 {@code /console/personal}。</li>
  * </ul></p>
  *
@@ -47,17 +46,13 @@ public class TelegramController {
     /** 绑定成功后的跳转目标（openapi F-1052：302 跳转 /console/personal）。 */
     private static final String BIND_SUCCESS_REDIRECT = "/console/personal";
 
-    private final TelegramLoginUseCase telegramLoginUseCase;
-    private final TelegramBindUseCase telegramBindUseCase;
+    private final TelegramAuthService telegramAuthService;
 
     /**
-     * @param telegramLoginUseCase Telegram 登录/建号用例（F-1051）
-     * @param telegramBindUseCase  Telegram 绑定用例（F-1052/F-1054）
+     * @param telegramAuthService Telegram 登录/绑定应用服务（F-1051/F-1052/F-1054）
      */
-    public TelegramController(TelegramLoginUseCase telegramLoginUseCase,
-                              TelegramBindUseCase telegramBindUseCase) {
-        this.telegramLoginUseCase = telegramLoginUseCase;
-        this.telegramBindUseCase = telegramBindUseCase;
+    public TelegramController(TelegramAuthService telegramAuthService) {
+        this.telegramAuthService = telegramAuthService;
     }
 
     /**
@@ -71,7 +66,7 @@ public class TelegramController {
      */
     @GetMapping("/login")
     public ApiResponse<TelegramUserVO> login(@RequestParam Map<String, String> params) {
-        TelegramLoginResult result = telegramLoginUseCase.login(new TelegramLoginCommand(params));
+        TelegramLoginResult result = telegramAuthService.login(new TelegramLoginCommand(params));
         return ApiResponse.okData(TelegramUserVO.from(result.user()));
     }
 
@@ -90,7 +85,7 @@ public class TelegramController {
     @RequireRole(AuthLevel.USER)
     public ResponseEntity<Void> bind(@CurrentActor AuthenticatedActor actor,
                                      @RequestParam Map<String, String> params) {
-        telegramBindUseCase.bind(new TelegramBindCommand(params, actor.userId()));
+        telegramAuthService.bind(new TelegramBindCommand(params, actor.userId()));
         // 绑定成功：302 跳转个人中心（openapi F-1052 约定）。失败路径已由异常处理器拦截，不会走到这里。
         return ResponseEntity.status(HttpStatus.FOUND)
                 .location(URI.create(BIND_SUCCESS_REDIRECT))
