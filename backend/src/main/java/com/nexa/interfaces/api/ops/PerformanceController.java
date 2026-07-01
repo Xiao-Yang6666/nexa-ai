@@ -1,8 +1,6 @@
 package com.nexa.interfaces.api.ops;
 
-import com.nexa.application.ops.performance.CleanDiskCacheUseCase;
-import com.nexa.application.ops.performance.GetPerformanceStatsUseCase;
-import com.nexa.application.ops.performance.ResetStatsUseCase;
+import com.nexa.application.ops.performance.PerformanceService;
 import com.nexa.interfaces.api.ops.dto.DiskCacheCleanupVO;
 import com.nexa.interfaces.api.ops.dto.PerformanceStatsVO;
 import com.nexa.domain.security.rbac.AuthLevel;
@@ -35,21 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequireRole(AuthLevel.ADMIN)
 public class PerformanceController {
 
-    private final GetPerformanceStatsUseCase getPerformanceStatsUseCase;
-    private final CleanDiskCacheUseCase cleanDiskCacheUseCase;
-    private final ResetStatsUseCase resetStatsUseCase;
+    private final PerformanceService performanceService;
 
     /**
-     * @param getPerformanceStatsUseCase 性能统计查询用例
-     * @param cleanDiskCacheUseCase      磁盘缓存清理用例
-     * @param resetStatsUseCase          统计重置用例
+     * @param performanceService 系统性能运维应用服务
      */
-    public PerformanceController(GetPerformanceStatsUseCase getPerformanceStatsUseCase,
-                                 CleanDiskCacheUseCase cleanDiskCacheUseCase,
-                                 ResetStatsUseCase resetStatsUseCase) {
-        this.getPerformanceStatsUseCase = getPerformanceStatsUseCase;
-        this.cleanDiskCacheUseCase = cleanDiskCacheUseCase;
-        this.resetStatsUseCase = resetStatsUseCase;
+    public PerformanceController(PerformanceService performanceService) {
+        this.performanceService = performanceService;
     }
 
     /**
@@ -59,7 +49,7 @@ public class PerformanceController {
      */
     @GetMapping("/performance")
     public ApiResponse<PerformanceStatsVO> performance() {
-        return ApiResponse.okData(PerformanceStatsVO.from(getPerformanceStatsUseCase.execute()));
+        return ApiResponse.okData(PerformanceStatsVO.from(performanceService.stats()));
     }
 
     /**
@@ -69,7 +59,7 @@ public class PerformanceController {
      */
     @PostMapping("/cache/clear")
     public ApiResponse<DiskCacheCleanupVO> clearCache() {
-        return ApiResponse.okData(DiskCacheCleanupVO.from(cleanDiskCacheUseCase.execute()));
+        return ApiResponse.okData(DiskCacheCleanupVO.from(performanceService.cleanDiskCache()));
     }
 
     /**
@@ -79,7 +69,7 @@ public class PerformanceController {
      */
     @PostMapping("/stats/reset")
     public ApiResponse<Void> resetStats() {
-        resetStatsUseCase.execute();
+        performanceService.resetStats();
         return ApiResponse.ok();
     }
 }

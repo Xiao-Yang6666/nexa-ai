@@ -1,6 +1,6 @@
 package com.nexa.interfaces.api.ops;
 
-import com.nexa.application.ops.option.GetPublicContentUseCase;
+import com.nexa.application.ops.option.OptionService;
 import com.nexa.interfaces.web.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,13 +32,13 @@ public class PublicContentController {
     private static final String KEY_ABOUT = "About";
     private static final String KEY_HOME_PAGE_CONTENT = "HomePageContent";
 
-    private final GetPublicContentUseCase getPublicContentUseCase;
+    private final OptionService optionService;
 
     /**
-     * @param getPublicContentUseCase 公开内容读取用例
+     * @param optionService 全站选项应用服务（公开内容读取）
      */
-    public PublicContentController(GetPublicContentUseCase getPublicContentUseCase) {
-        this.getPublicContentUseCase = getPublicContentUseCase;
+    public PublicContentController(OptionService optionService) {
+        this.optionService = optionService;
     }
 
     /**
@@ -48,7 +48,7 @@ public class PublicContentController {
      */
     @GetMapping("/api/user_agreement")
     public ApiResponse<String> userAgreement() {
-        return ApiResponse.okData(getPublicContentUseCase.execute(KEY_USER_AGREEMENT));
+        return ApiResponse.okData(optionService.publicContent(KEY_USER_AGREEMENT));
     }
 
     /**
@@ -58,7 +58,7 @@ public class PublicContentController {
      */
     @GetMapping("/api/privacy_policy")
     public ApiResponse<String> privacyPolicy() {
-        return ApiResponse.okData(getPublicContentUseCase.execute(KEY_PRIVACY_POLICY));
+        return ApiResponse.okData(optionService.publicContent(KEY_PRIVACY_POLICY));
     }
 
     /**
@@ -68,7 +68,7 @@ public class PublicContentController {
      */
     @GetMapping("/api/notice")
     public ApiResponse<String> notice() {
-        return ApiResponse.okData(getPublicContentUseCase.execute(KEY_NOTICE));
+        return ApiResponse.okData(optionService.publicContent(KEY_NOTICE));
     }
 
     /**
@@ -78,7 +78,7 @@ public class PublicContentController {
      */
     @GetMapping("/api/about")
     public ApiResponse<String> about() {
-        return ApiResponse.okData(getPublicContentUseCase.execute(KEY_ABOUT));
+        return ApiResponse.okData(optionService.publicContent(KEY_ABOUT));
     }
 
     /**
@@ -88,6 +88,6 @@ public class PublicContentController {
      */
     @GetMapping("/api/home_page_content")
     public ApiResponse<String> homePageContent() {
-        return ApiResponse.okData(getPublicContentUseCase.execute(KEY_HOME_PAGE_CONTENT));
+        return ApiResponse.okData(optionService.publicContent(KEY_HOME_PAGE_CONTENT));
     }
 }

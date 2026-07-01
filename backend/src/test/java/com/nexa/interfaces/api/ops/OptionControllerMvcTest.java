@@ -1,8 +1,7 @@
 package com.nexa.interfaces.api.ops;
 
 import com.nexa.application.ops.compliance.ConfirmPaymentComplianceUseCase;
-import com.nexa.application.ops.option.ListOptionsUseCase;
-import com.nexa.application.ops.option.UpdateOptionUseCase;
+import com.nexa.application.ops.option.OptionService;
 import com.nexa.domain.ops.option.Option;
 import com.nexa.domain.ops.option.OptionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>standaloneSetup 起真实 MVC dispatch + {@link OpsExceptionHandler}（绕过 ROOT 拦截器，
  * 聚焦协议翻译层），等价于 curl 打到 {@code /api/option/} 时的链路：
- * 控制器 → 真实 {@link UpdateOptionUseCase}/{@link ListOptionsUseCase} →
+ * 控制器 → 真实 {@link OptionService} →
  * {@code OptionRegistry} 领域校验 → 异常翻译 → JSON 信封。</p>
  *
  * <p>用内存桩仓储（{@link OptionRepository}）承载写读，无需真库；验证 R3-01 三条活体语义：
@@ -71,8 +70,7 @@ class OptionControllerMvcTest {
         };
 
         OptionController controller = new OptionController(
-                new ListOptionsUseCase(repo),
-                new UpdateOptionUseCase(repo),
+                new OptionService(repo),
                 org.mockito.Mockito.mock(ConfirmPaymentComplianceUseCase.class));
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)

@@ -1,10 +1,10 @@
 package com.nexa.interfaces.api.ops;
 
-import com.nexa.application.ops.performance.CleanDiskCacheUseCase;
-import com.nexa.application.ops.performance.GetPerformanceStatsUseCase;
-import com.nexa.application.ops.performance.ResetStatsUseCase;
+import com.nexa.application.ops.performance.PerformanceService;
 import com.nexa.application.ops.port.CacheStatsProvider;
 import com.nexa.application.ops.port.DiskCacheManager;
+import com.nexa.application.ops.port.LogFileManager;
+import com.nexa.application.ops.port.PerfMetricsQuery;
 import com.nexa.application.ops.port.SystemRuntimeProbe;
 import com.nexa.domain.security.rbac.ActorRole;
 import com.nexa.domain.security.rbac.AuthenticatedActor;
@@ -34,10 +34,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>standaloneSetup 起真实 MVC dispatch + 装载 {@link RequireRoleInterceptor}（与生产同款方法级
  * 鉴权）+ {@link SecurityExceptionHandler}（401/403 翻译）。链路等价 curl 打到 {@code /api/ops/*}：
- * 拦截器鉴权 → 控制器 → 真实 {@link CleanDiskCacheUseCase}/{@link ResetStatsUseCase}/
- * {@link GetPerformanceStatsUseCase} → 端口桩。</p>
+ * 拦截器鉴权 → 控制器 → 真实 {@link PerformanceService} → 端口桩。</p>
  *
- * <p>用例为真实对象（非 mock），仅最外层端口（{@link DiskCacheManager}/{@link CacheStatsProvider}/
+ * <p>服务为真实对象（非 mock），仅最外层端口（{@link DiskCacheManager}/{@link CacheStatsProvider}/
  * {@link SystemRuntimeProbe}）用内存桩计数，验证三条活体语义：admin 200 + 端口真实被调；非 admin 403；
  * performance 出参回显真实磁盘缓存占用字节。</p>
  */
@@ -89,9 +88,9 @@ class PerformanceControllerMvcTest {
         };
 
         PerformanceController controller = new PerformanceController(
-                new GetPerformanceStatsUseCase(systemRuntimeProbe, cacheStatsProvider, diskCacheManager),
-                new CleanDiskCacheUseCase(diskCacheManager),
-                new ResetStatsUseCase(cacheStatsProvider));
+                new PerformanceService(systemRuntimeProbe, cacheStatsProvider, diskCacheManager,
+                        org.mockito.Mockito.mock(LogFileManager.class),
+                        org.mockito.Mockito.mock(PerfMetricsQuery.class)));
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .addInterceptors(new RequireRoleInterceptor(new SecurityContextCurrentActorProvider()))

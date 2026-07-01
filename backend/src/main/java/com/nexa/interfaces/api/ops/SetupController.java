@@ -1,7 +1,6 @@
 package com.nexa.interfaces.api.ops;
 
-import com.nexa.application.ops.setup.GetSetupStatusUseCase;
-import com.nexa.application.ops.setup.SubmitSetupUseCase;
+import com.nexa.application.ops.setup.SetupService;
 import com.nexa.domain.ops.setup.SetupSubmission;
 import com.nexa.interfaces.web.ApiResponse;
 import com.nexa.interfaces.api.ops.dto.SetupStatusVO;
@@ -33,17 +32,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/setup")
 public class SetupController {
 
-    private final GetSetupStatusUseCase getSetupStatusUseCase;
-    private final SubmitSetupUseCase submitSetupUseCase;
+    private final SetupService setupService;
 
     /**
-     * @param getSetupStatusUseCase 状态查询用例
-     * @param submitSetupUseCase    初始化提交用例
+     * @param setupService 系统初始化应用服务（状态查询 + 提交）
      */
-    public SetupController(GetSetupStatusUseCase getSetupStatusUseCase,
-                           SubmitSetupUseCase submitSetupUseCase) {
-        this.getSetupStatusUseCase = getSetupStatusUseCase;
-        this.submitSetupUseCase = submitSetupUseCase;
+    public SetupController(SetupService setupService) {
+        this.setupService = setupService;
     }
 
     /**
@@ -53,7 +48,7 @@ public class SetupController {
      */
     @GetMapping
     public ApiResponse<SetupStatusVO> status() {
-        return ApiResponse.okData(SetupStatusVO.from(getSetupStatusUseCase.execute()));
+        return ApiResponse.okData(SetupStatusVO.from(setupService.status()));
     }
 
     /**
@@ -71,7 +66,7 @@ public class SetupController {
                 request.confirmPassword(),
                 request.selfUseModeEnabled(),
                 request.demoSiteEnabled());
-        submitSetupUseCase.execute(submission);
+        setupService.submit(submission);
         return ApiResponse.ok(null);
     }
 }

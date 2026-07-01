@@ -1,8 +1,7 @@
 package com.nexa.interfaces.api.ops;
 
 import com.nexa.application.ops.compliance.ConfirmPaymentComplianceUseCase;
-import com.nexa.application.ops.option.ListOptionsUseCase;
-import com.nexa.application.ops.option.UpdateOptionUseCase;
+import com.nexa.application.ops.option.OptionService;
 import com.nexa.domain.ops.compliance.PaymentComplianceConfirmation;
 import com.nexa.domain.ops.option.Option;
 import com.nexa.interfaces.web.ApiResponse;
@@ -61,20 +60,16 @@ public class OptionController {
     /** 补全倍率源选项键（CompletionRatioMeta 由其当前值派生回显，未设置时为空串）。 */
     private static final String COMPLETION_RATIO_KEY = "CompletionRatio";
 
-    private final ListOptionsUseCase listOptionsUseCase;
-    private final UpdateOptionUseCase updateOptionUseCase;
+    private final OptionService optionService;
     private final ConfirmPaymentComplianceUseCase confirmPaymentComplianceUseCase;
 
     /**
-     * @param listOptionsUseCase              选项列表查询用例
-     * @param updateOptionUseCase             选项更新用例
+     * @param optionService                   全站选项应用服务（列表/更新）
      * @param confirmPaymentComplianceUseCase 支付合规确认用例
      */
-    public OptionController(ListOptionsUseCase listOptionsUseCase,
-                            UpdateOptionUseCase updateOptionUseCase,
+    public OptionController(OptionService optionService,
                             ConfirmPaymentComplianceUseCase confirmPaymentComplianceUseCase) {
-        this.listOptionsUseCase = listOptionsUseCase;
-        this.updateOptionUseCase = updateOptionUseCase;
+        this.optionService = optionService;
         this.confirmPaymentComplianceUseCase = confirmPaymentComplianceUseCase;
     }
 
@@ -89,7 +84,7 @@ public class OptionController {
      */
     @GetMapping("/")
     public ApiResponse<List<OptionVO>> list() {
-        List<Option> options = listOptionsUseCase.execute();
+        List<Option> options = optionService.list();
         List<OptionVO> views = new ArrayList<>(options.size() + 1);
         String completionRatioValue = "";
         for (Option option : options) {
@@ -116,7 +111,7 @@ public class OptionController {
      */
     @PutMapping("/")
     public ApiResponse<Void> update(@RequestBody OptionUpdateRequest request) {
-        updateOptionUseCase.execute(request.key(), request.value());
+        optionService.update(request.key(), request.value());
         return ApiResponse.ok("更新成功");
     }
 
