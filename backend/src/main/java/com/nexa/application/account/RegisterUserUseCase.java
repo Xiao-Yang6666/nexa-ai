@@ -3,7 +3,6 @@ package com.nexa.application.account;
 import com.nexa.application.account.port.AccountSettings;
 import com.nexa.application.account.port.DomainEventPublisher;
 import com.nexa.application.account.port.VerificationCodeService;
-import com.nexa.domain.account.event.UserRegistered;
 import com.nexa.domain.account.exception.InvalidCredentialException;
 import com.nexa.domain.account.exception.RegisterDisabledException;
 import com.nexa.domain.account.exception.UserAlreadyExistsException;
@@ -110,12 +109,8 @@ public class RegisterUserUseCase {
                 settings.quotaForNewUser(), inviterId);
 
         User saved = userRepository.save(user);
-        // 保存后聚合已持有数据库 id；补一条带 id 的注册事件并发布（事务内）。
-        UserRegistered pending = saved.pullRegisteredEvent();
-        if (pending != null) {
-            eventPublisher.publish(new UserRegistered(
-                    saved.id(), pending.username(), pending.inviterId(), pending.occurredAt()));
-        }
+        // save 已在入参聚合上回填 db id 并刷新待发事件；从入参聚合取出事件发布（事务内，事件已带 id）。
+        eventPublisher.publishAll(user.pullDomainEvents());
         return saved;
     }
 }

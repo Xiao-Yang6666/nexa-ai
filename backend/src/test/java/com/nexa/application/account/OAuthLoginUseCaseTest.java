@@ -124,7 +124,7 @@ class OAuthLoginUseCaseTest {
 
         // 已绑定路径：不新建绑定、不发注册事件。
         verify(oauthBindingRepository, never()).save(any());
-        verify(eventPublisher, never()).publish(any());
+        verify(eventPublisher, never()).publishAll(any());
         verify(tokenIssuer).issue(any(User.class));
     }
 
@@ -177,9 +177,14 @@ class OAuthLoginUseCaseTest {
         assertEquals(42L, bindingCaptor.getValue().userId());
 
         // 发带 id 的注册事件（与普通注册一致的下游归因）。
-        ArgumentCaptor<UserRegistered> eventCaptor = ArgumentCaptor.forClass(UserRegistered.class);
-        verify(eventPublisher).publish(eventCaptor.capture());
-        assertEquals(42L, eventCaptor.getValue().userId());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.List<? extends com.nexa.domain.kernel.DomainEvent>> eventCaptor =
+                ArgumentCaptor.forClass(java.util.List.class);
+        verify(eventPublisher).publishAll(eventCaptor.capture());
+        java.util.List<? extends com.nexa.domain.kernel.DomainEvent> published = eventCaptor.getValue();
+        assertEquals(1, published.size(), "应发布恰好一条注册事件");
+        UserRegistered event = (UserRegistered) published.get(0);
+        assertEquals(42L, event.userId(), "事件须带 db id");
 
         verify(tokenIssuer).issue(any(User.class));
     }

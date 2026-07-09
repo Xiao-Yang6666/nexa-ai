@@ -164,11 +164,8 @@ public class WeChatLoginUseCase {
         OAuthBinding binding = OAuthBinding.create(savedUser.id(), OAuthProvider.WECHAT, userInfo.providerUserId());
         oauthBindingRepository.save(binding);
 
-        UserRegistered pending = savedUser.pullRegisteredEvent();
-        if (pending != null) {
-            eventPublisher.publish(new UserRegistered(
-                    savedUser.id(), pending.username(), pending.inviterId(), pending.occurredAt()));
-        }
+        // save 在入参聚合 newUser 上回填 id 并刷新事件，故从 newUser 取事件（savedUser 为重建对象不含事件）。
+        eventPublisher.publishAll(newUser.pullDomainEvents());
 
         savedUser.markLoggedIn(Instant.now().getEpochSecond());
         userRepository.save(savedUser);

@@ -10,6 +10,8 @@ import com.nexa.domain.account.vo.RawPassword;
 import com.nexa.domain.account.vo.Role;
 import com.nexa.domain.account.vo.UserStatus;
 import com.nexa.domain.account.vo.Username;
+import com.nexa.domain.kernel.AggregateRoot;
+import com.nexa.domain.kernel.DomainEvent;
 
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
@@ -31,7 +33,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>业务规则来源：PRD prd-account.md AC-1（注册）/ AC-2（登录）；字段对齐 DB-SCHEMA §1 User。</p>
  */
-public class User {
+public class User extends AggregateRoot {
 
     /** aff_code 长度，对齐 PRD AC-1 R13「生成 4 位 aff_code」与 DB-SCHEMA §1 aff_code 唯一。 */
     private static final int AFF_CODE_LENGTH = 4;
@@ -123,9 +125,6 @@ public class User {
     /** 默认分组标识（DB-SCHEMA §1 {@code group default 'default'}）。 */
     public static final String DEFAULT_GROUP = "default";
 
-    /** 注册成功时产生的领域事件（一次性，由应用层取出后清理）。 */
-    private transient UserRegistered registeredEvent;
-
     /** 供基础设施层（持久化重建）与测试使用的全参重建构造器。 */
     private User() {
     }
@@ -177,7 +176,7 @@ public class User {
         u.affCode = generateAffCode(); // PRD AC-1 R13：生成 4 位 aff_code
         u.lastLoginAt = 0L;
         u.group = DEFAULT_GROUP;        // DB-SCHEMA §1 group default 'default'
-        u.registeredEvent = UserRegistered.now(null, username.value(), u.inviterId);
+        u.registerEvent(UserRegistered.now(null, username.value(), u.inviterId));
         return u;
     }
 
@@ -232,7 +231,7 @@ public class User {
         u.affCode = generateAffCode();
         u.lastLoginAt = 0L;
         u.group = DEFAULT_GROUP;
-        u.registeredEvent = UserRegistered.now(null, username.value(), u.inviterId);
+        u.registerEvent(UserRegistered.now(null, username.value(), u.inviterId));
         return u;
     }
 
@@ -772,23 +771,19 @@ public class User {
     /**
      * 由仓储在持久化重建时回填数据库主键。
      *
-     * <p>仅供基础设施层在从 JPA 实体重建聚合、或保存后回填 id 时调用。</p>
+     * <p>供基础设施层在保存后回填 id、或从持久化对象重建聚合时调用。回填 id 的同时，
+     * 把待发的 {@link UserRegistered} 事件（注册时 userId 为 null）刷新为带 id 的版本——
+     * 确保应用层 {@code pullDomainEvents} 取出的注册事件已携带数据库主键（落库后才有 id）。</p>
      *
      * @param id 数据库自增主键
      */
     public void assignId(Long id) {
         this.id = id;
-    }
-
-    /**
-     * 取出并清空一次性的注册领域事件（应用层在事务提交后取用）。
-     *
-     * @return 注册事件，若已被取走或非注册产生则为 {@code null}
-     */
-    public UserRegistered pullRegisteredEvent() {
-        UserRegistered e = this.registeredEvent;
-        this.registeredEvent = null;
-        return e;
+        for (DomainEvent e : currentEvents()) {
+            if (e instanceof UserRegistered ur && ur.userId() == null) {
+                replaceEvent(ur, ur.withUserId(id));
+            }
+        }
     }
 
     /**

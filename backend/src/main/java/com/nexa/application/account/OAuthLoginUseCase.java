@@ -187,11 +187,8 @@ public class OAuthLoginUseCase {
         oauthBindingRepository.save(binding);
 
         // 发注册事件（带数据库 id），与普通注册一致的下游归因。
-        UserRegistered pending = savedUser.pullRegisteredEvent();
-        if (pending != null) {
-            eventPublisher.publish(new UserRegistered(
-                    savedUser.id(), pending.username(), pending.inviterId(), pending.occurredAt()));
-        }
+        // save 在入参聚合 newUser 上回填 id 并刷新事件，故从 newUser 取事件（savedUser 为重建对象不含事件）。
+        eventPublisher.publishAll(newUser.pullDomainEvents());
 
         // 首登即登录：签发令牌（不刷新 last_login_at 亦可，这里复用登录语义打点）。
         savedUser.markLoggedIn(Instant.now().getEpochSecond());

@@ -1,7 +1,7 @@
 package com.nexa.infrastructure.account.event;
 
 import com.nexa.application.account.port.DomainEventPublisher;
-import com.nexa.domain.account.event.UserRegistered;
+import com.nexa.domain.kernel.DomainEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -29,10 +29,12 @@ public class SpringDomainEventPublisher implements DomainEventPublisher {
      * {@inheritDoc}
      *
      * <p>直接把领域事件作为应用事件发布。Spring 4.2+ 支持任意 POJO 事件，
-     * 无需包成 {@code ApplicationEvent} 子类，领域事件因此保持零框架依赖。</p>
+     * 无需包成 {@code ApplicationEvent} 子类，领域事件因此保持零框架依赖。
+     * 订阅者按事件<b>运行时实际类型</b>路由（如 {@code @TransactionalEventListener}
+     * 监听 {@code UserRegistered}），故泛化为 {@link DomainEvent} 不影响投递。</p>
      */
     @Override
-    public void publish(UserRegistered event) {
+    public void publish(DomainEvent event) {
         delegate.publishEvent(event);
     }
 }

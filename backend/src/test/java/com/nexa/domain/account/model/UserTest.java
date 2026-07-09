@@ -10,12 +10,16 @@ import com.nexa.domain.account.vo.RawPassword;
 import com.nexa.domain.account.vo.Role;
 import com.nexa.domain.account.vo.UserStatus;
 import com.nexa.domain.account.vo.Username;
+import com.nexa.domain.kernel.DomainEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -86,12 +90,30 @@ class UserTest {
             User user = User.register(
                     Username.of("bob"), RawPassword.of("password123"), null, hasher, 0L, 7L);
 
-            UserRegistered first = user.pullRegisteredEvent();
-            assertNotNull(first, "首次应取到注册事件");
-            assertEquals("bob", first.username());
-            assertEquals(7L, first.inviterId());
+            List<DomainEvent> first = user.pullDomainEvents();
+            assertEquals(1, first.size(), "首次应取到注册事件");
+            assertInstanceOf(UserRegistered.class, first.get(0));
+            UserRegistered ev = (UserRegistered) first.get(0);
+            assertEquals("bob", ev.username());
+            assertEquals(7L, ev.inviterId());
+            assertNull(ev.userId(), "落库前事件 userId 为 null");
 
-            assertNull(user.pullRegisteredEvent(), "事件为一次性，二次 pull 应为 null");
+            assertTrue(user.pullDomainEvents().isEmpty(), "事件为一次性，二次 pull 应为空");
+        }
+
+        @Test
+        @DisplayName("assignId 回填主键后，待发注册事件同步带上 db id")
+        void assignId_refreshesPendingEventWithId() {
+            User user = User.register(
+                    Username.of("carol"), RawPassword.of("password123"), null, hasher, 0L, 0L);
+
+            user.assignId(42L); // 模拟仓储保存后回填主键
+
+            List<DomainEvent> events = user.pullDomainEvents();
+            assertEquals(1, events.size());
+            UserRegistered ev = (UserRegistered) events.get(0);
+            assertEquals(42L, ev.userId(), "assignId 后事件应携带 db id（修复事件 id 丢失）");
+            assertEquals("carol", ev.username());
         }
 
         @Test

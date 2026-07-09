@@ -3,17 +3,21 @@ package com.nexa.application.account;
 import com.nexa.application.account.port.AccountSettings;
 import com.nexa.application.account.port.DomainEventPublisher;
 import com.nexa.domain.account.event.UserRegistered;
+import com.nexa.domain.kernel.DomainEvent;
 import com.nexa.domain.account.exception.RegisterDisabledException;
 import com.nexa.domain.account.exception.UserAlreadyExistsException;
 import com.nexa.domain.account.model.User;
 import com.nexa.domain.account.repository.UserRepository;
 import com.nexa.domain.account.vo.PasswordHasher;
+import com.nexa.domain.account.vo.RawPassword;
 import com.nexa.domain.account.vo.Username;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+
+import java.util.List;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -88,24 +92,31 @@ class RegisterUserUseCaseTest {
         when(passwordHasher.hash(any())).thenReturn("HASHED");
         when(userRepository.existsByUsername(any())).thenReturn(false);
 
-        // save 回填 id 后返回（模拟数据库生成主键）。
+        // 模拟真实 save：在入参聚合上回填 id（同步刷新待发事件），返回独立的重建对象（不含 transient 事件，
+        // 等价 UserRepositoryImpl 的 entity.toDomain()）——确保用例从入参而非返回值取事件。
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.assignId(42L);
-            return u;
+            User rebuilt = User.register(
+                    Username.of("alice"), RawPassword.of("password123"),
+                    null, passwordHasher, 500L, 0L);
+            rebuilt.assignId(42L);
+            rebuilt.pullDomainEvents(); // 清掉重建对象自带的事件，模拟 toDomain 不携带领域事件
+            return rebuilt;
         });
 
         User result = useCase.register(command);
 
         assertNotNull(result);
         assertEquals(42L, result.id());
-        assertEquals("alice", result.username().value());
-        assertEquals(500L, result.quota());
 
-        // 发布的注册事件应带回填后的 id。
-        ArgumentCaptor<UserRegistered> captor = ArgumentCaptor.forClass(UserRegistered.class);
-        verify(eventPublisher).publish(captor.capture());
-        assertEquals(42L, captor.getValue().userId());
-        assertEquals("alice", captor.getValue().username());
+        // 发布的注册事件应带回填后的 id（防回归：事件不得因 save 返回重建对象而丢失）。
+        ArgumentCaptor<List<? extends DomainEvent>> captor = ArgumentCaptor.forClass(List.class);
+        verify(eventPublisher).publishAll(captor.capture());
+        List<? extends DomainEvent> published = captor.getValue();
+        assertEquals(1, published.size(), "应发布恰好一条注册事件");
+        UserRegistered ev = (UserRegistered) published.get(0);
+        assertEquals(42L, ev.userId(), "事件须带 db id");
+        assertEquals("alice", ev.username());
     }
 }
