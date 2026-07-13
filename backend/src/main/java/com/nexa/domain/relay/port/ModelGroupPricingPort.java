@@ -14,7 +14,7 @@ import java.util.Optional;
  *
  * <p>计费语义：售价 {@code quota_sell = BasePriceRatio(A) × 模型组倍率 × tokens}（模型组倍率替代原
  * GroupRatio 折扣位）。无对应模型组（分组 code 未配置 / 已禁用 / 已软删）时返回
- * {@link Optional#empty()}，由调用方回落兜底倍率 {@code 1.0}（保持旧行为，不阻断计费）。</p>
+ * {@link Optional#empty()}，调用方必须拒绝请求，禁止静默回落倍率造成越权或错价。</p>
  */
 public interface ModelGroupPricingPort {
 

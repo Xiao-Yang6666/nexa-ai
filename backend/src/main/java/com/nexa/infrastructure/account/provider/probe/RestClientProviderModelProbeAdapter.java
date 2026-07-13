@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexa.application.account.provider.port.ProviderModelProbePort;
 import com.nexa.application.account.provider.port.ProviderModelTestPort;
+import com.nexa.infrastructure.http.UpstreamUrlResolver;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -90,8 +91,8 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
 
     /** OpenAI 兼容：GET {base}/v1/models，Bearer 鉴权，解析 data[].id。 */
     private List<String> fetchOpenAiCompatible(String root, String key) {
-        String url = root + "/v1/models";
         try {
+            String url = UpstreamUrlResolver.resolve(root, "/v1/models");
             String body = restClient.get()
                     .uri(url)
                     .headers(h -> h.setBearerAuth(key))
@@ -107,8 +108,8 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
 
     /** Anthropic：GET {base}/v1/models，x-api-key + anthropic-version，解析 data[].id。 */
     private List<String> fetchAnthropic(String root, String key) {
-        String url = root + "/v1/models";
         try {
+            String url = UpstreamUrlResolver.resolve(root, "/v1/models");
             String body = restClient.get()
                     .uri(url)
                     .headers(h -> {
@@ -127,8 +128,8 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
 
     /** Gemini：GET {base}/v1beta/models?key=...，解析 models[].name（去 models/ 前缀）。 */
     private List<String> fetchGemini(String root, String key) {
-        String url = root + "/v1beta/models?key=" + key;
         try {
+            String url = UpstreamUrlResolver.resolve(root, "/v1beta/models?key=" + key);
             String body = restClient.get()
                     .uri(url)
                     .retrieve()
@@ -181,7 +182,7 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
         ObjectNode msg = messages.addObject();
         msg.put("role", "user");
         msg.put("content", prompt);
-        String url = root + "/v1/chat/completions";
+        String url = UpstreamUrlResolver.resolve(root, "/v1/chat/completions");
         long t0 = System.nanoTime();
         String resp = post(url, body, h -> h.setBearerAuth(key));
         long ms = elapsedMs(t0);
@@ -198,7 +199,7 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
         ObjectNode msg = messages.addObject();
         msg.put("role", "user");
         msg.put("content", prompt);
-        String url = root + "/v1/messages";
+        String url = UpstreamUrlResolver.resolve(root, "/v1/messages");
         long t0 = System.nanoTime();
         String resp = post(url, body, h -> {
             h.set("x-api-key", key);
@@ -216,7 +217,8 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
         ObjectNode content = contents.addObject();
         ArrayNode parts = content.putArray("parts");
         parts.addObject().put("text", prompt);
-        String url = root + "/v1beta/models/" + model + ":generateContent?key=" + key;
+        String url = UpstreamUrlResolver.resolve(
+                root, "/v1beta/models/" + model + ":generateContent?key=" + key);
         long t0 = System.nanoTime();
         String resp = post(url, body, h -> { });
         long ms = elapsedMs(t0);
@@ -265,7 +267,8 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
         ObjectNode msg = messages.addObject();
         msg.put("role", "user");
         msg.put("content", prompt);
-        streamSse(root + "/v1/chat/completions", body, h -> h.setBearerAuth(key), listener,
+        streamSse(UpstreamUrlResolver.resolve(root, "/v1/chat/completions"),
+                body, h -> h.setBearerAuth(key), listener,
                 event -> deltaText(event, "choices", "delta", "content"));
     }
 
@@ -280,7 +283,7 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
         ObjectNode msg = messages.addObject();
         msg.put("role", "user");
         msg.put("content", prompt);
-        streamSse(root + "/v1/messages", body, h -> {
+        streamSse(UpstreamUrlResolver.resolve(root, "/v1/messages"), body, h -> {
             h.set("x-api-key", key);
             h.set("anthropic-version", ANTHROPIC_VERSION);
         }, listener, this::anthropicDelta);
@@ -294,7 +297,8 @@ public class RestClientProviderModelProbeAdapter implements ProviderModelProbePo
         ObjectNode content = contents.addObject();
         ArrayNode parts = content.putArray("parts");
         parts.addObject().put("text", prompt);
-        String url = root + "/v1beta/models/" + model + ":streamGenerateContent?alt=sse&key=" + key;
+        String url = UpstreamUrlResolver.resolve(
+                root, "/v1beta/models/" + model + ":streamGenerateContent?alt=sse&key=" + key);
         streamSse(url, body, h -> { }, listener, this::geminiDelta);
     }
 

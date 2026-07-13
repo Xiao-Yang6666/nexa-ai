@@ -44,6 +44,8 @@ public final class DataClassificationRegistry {
                         "密码哈希；注销置不可登录占位（见 User.anonymize）"),
                 new FieldEntry("tokens", "key", DataClassification.CREDENTIAL,
                         "API 令牌明文 key；注销级联软删（见 AccountDeactivationCascade）"),
+                new FieldEntry("accounts", "credentials_encrypted", DataClassification.CREDENTIAL,
+                        "供应账号上游凭证；AES-256-GCM 加密落库，管理视图绝不下发"),
                 new FieldEntry("custom_oauth_providers", "client_secret", DataClassification.CREDENTIAL,
                         "第三方 OAuth secret；字段加密（shared FieldEncryptor）"),
                 new FieldEntry("two_fas", "secret", DataClassification.CREDENTIAL,

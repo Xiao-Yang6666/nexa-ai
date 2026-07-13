@@ -10,6 +10,7 @@ import com.nexa.application.account.provider.ToggleAccountUseCase;
 import com.nexa.application.account.provider.UpdateAccountUseCase;
 import com.nexa.application.account.provider.port.ProviderModelTestPort;
 import com.nexa.domain.account.provider.vo.Pagination;
+import com.nexa.domain.account.provider.vo.AccountListFilter;
 import com.nexa.interfaces.api.account.provider.dto.AccountCreateRequest;
 import com.nexa.interfaces.api.account.provider.dto.AccountListVO;
 import com.nexa.interfaces.api.account.provider.dto.AccountUpdateRequest;
@@ -124,11 +125,15 @@ public class AccountController {
     public ApiResponse<AccountListVO> list(
             @RequestParam(name = "p", required = false) Integer page,
             @RequestParam(name = "page_size", required = false) Integer pageSize,
-            @RequestParam(name = "platform", required = false) String platform) {
+            @RequestParam(name = "platform", required = false) String platform,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "group", required = false) String group,
+            @RequestParam(name = "search", required = false) String search) {
 
         Pagination pagination = Pagination.of(page, pageSize);
         return ApiResponse.okData(
-                AccountListVO.from(listAccountsUseCase.list(platform, pagination)));
+                AccountListVO.from(listAccountsUseCase.list(
+                        AccountListFilter.of(platform, status, group, search), pagination)));
     }
 
     /**

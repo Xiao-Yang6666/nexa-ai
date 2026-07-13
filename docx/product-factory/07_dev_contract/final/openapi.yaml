@@ -3,21 +3,20 @@ info:
   title: Nexa API
   version: 1.0.0
   description: |
-    Nexa — AI API 网关 SaaS（基于 new-api 二次开发，Go + Gin + GORM）的机读 API 契约。
+    Nexa — Spring Boot + Next.js AI API 网关 SaaS 的机读 API 契约。
     本文件由人读版权威契约 `API-ENDPOINTS.md`（§1-§16）翻译而来，供前端 mock / 生成 client 用。
 
     产品铁律（贯穿所有出参 DTO）：
     1. 客户视图 DTO（*UserView/*PublicView）绝不含：成本（quota_cost）、利润（quota_profit）、
-       上游真实模型 B（actual_upstream_model / upstream_name / upstream_model）、供应商渠道维
-       （channel_id / channel_name）、cost_ratio。
-    2. 管理视图 DTO（*AdminView）给全链 C→A→B + 协议 + 售价/成本/利润 + channel_id。
-    3. 凡涉及 key/secret 的字段：列表脱敏（MaskTokenKey），取明文走 CriticalRateLimit + DisableCache + 二次验证。
+       上游真实模型 B（actual_upstream_model / upstream_name / upstream_model）、供应账号维度和成本倍率。
+    2. 管理视图 DTO（*AdminView）按职责展示 C→A→B、售价、成本和利润；供应账号凭证绝不下发。
+    3. 凡涉及 key/secret 的字段：写入后加密或不可逆保存，列表只返回脱敏值或完全省略。
 
     通用响应包络（new-api 惯例）：{ "success": bool, "message": string, "data": <payload> }。
     分页响应 data 形如 { "items": [...], "total": int, "page": int, "page_size": int }。
 
     Relay 对外 schema 铁律：所有 /v1/*、/v1beta/* 入口的对外 API schema = 标准 OpenAI / Anthropic / Gemini
-    原生格式；内部 C→A→B 两层映射、选渠、协议头尾转换、双价记账对客户完全不感知。
+    原生格式；内部 C→A→B 两层映射、按价格组选择供应账号、协议转换和双价记账对客户完全不感知。
 servers:
   - url: https://nexa.ai
     description: Nexa 生产环境
@@ -32,7 +31,11 @@ tags:
   - name: model
     description: 模型广场/元数据/同步/供应商/对外目录/映射（D8，模块四）
   - name: channel
-    description: 渠道管理与上游路由/运维/成本（D7，模块五）
+    description: 历史路由缓存与日志中的渠道兼容语义
+  - name: provider-account
+    description: 供应账号、凭证、上游模型映射与组内调度
+  - name: model-group
+    description: 价格与供货组、模型范围、售价倍率及访问授权
   - name: relay
     description: Relay 网关多协议中转（D9/D11/D13，模块六）
   - name: task
@@ -249,6 +252,458 @@ components:
           type: object
           additionalProperties: true
           description: 单用户详情时含 setting
+        discount_ratio:
+          type: number
+          format: double
+          minimum: 0
+          default: 1
+          description: 用户售价折扣；仅作用于售价，不进入供应成本
+    AccountGroupView:
+      type: object
+      description: 供应账号在价格与供货组中的调度关系
+      properties:
+        group:
+          type: string
+          pattern: '^[a-z0-9_-]+$'
+        priority:
+          type: integer
+          minimum: 0
+          description: 省略时按 50 处理
+      required: [group]
+    ProviderAccountView:
+      type: object
+      description: 供应账号管理视图；绝不返回 credentials
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        platform:
+          type: string
+        type:
+          type: string
+        base_url:
+          type: string
+          nullable: true
+        concurrency:
+          type: integer
+          minimum: 1
+        priority:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [active, disabled, rate_limited]
+        rate_limited_at:
+          type: integer
+          format: int64
+          nullable: true
+        rate_limit_reset_at:
+          type: integer
+          format: int64
+          nullable: true
+        overload_until:
+          type: integer
+          format: int64
+          nullable: true
+        expires_at:
+          type: integer
+          format: int64
+          nullable: true
+        auto_pause_on_expired:
+          type: boolean
+        cost_multiplier:
+          type: number
+          minimum: 0
+          description: 供应账号成本倍率；仅进入成本侧
+        rate_multiplier:
+          type: number
+          minimum: 0
+          deprecated: true
+          description: 旧客户端兼容字段，值与 cost_multiplier 相同
+        model_mapping:
+          type: string
+          nullable: true
+          description: A 到上游模型 B 的 JSON 映射
+        weight:
+          type: integer
+          minimum: 0
+        tag:
+          type: string
+          nullable: true
+        auto_ban:
+          type: boolean
+        response_time:
+          type: integer
+          nullable: true
+        test_time:
+          type: integer
+          format: int64
+          nullable: true
+        balance:
+          type: number
+          nullable: true
+        used_quota:
+          type: number
+          nullable: true
+        models:
+          type: string
+          nullable: true
+          description: 逗号分隔的上游可用模型
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountGroupView'
+        created_time:
+          type: integer
+          format: int64
+          nullable: true
+        updated_time:
+          type: integer
+          format: int64
+          nullable: true
+      required:
+        - id
+        - name
+        - platform
+        - type
+        - concurrency
+        - priority
+        - status
+        - auto_pause_on_expired
+        - cost_multiplier
+        - weight
+        - auto_ban
+        - groups
+    ProviderAccountWriteRequest:
+      type: object
+      description: 创建或覆盖更新供应账号；更新时空 credentials 表示保留原凭证
+      properties:
+        name:
+          type: string
+        platform:
+          type: string
+        type:
+          type: string
+        credentials:
+          type: string
+          writeOnly: true
+          description: 敏感凭证 JSON，不回显
+        base_url:
+          type: string
+          nullable: true
+        concurrency:
+          type: integer
+          minimum: 1
+          description: 省略时按 3 处理
+        priority:
+          type: integer
+          minimum: 0
+          description: 省略时按 50 处理
+        expires_at:
+          type: integer
+          format: int64
+          nullable: true
+        auto_pause_on_expired:
+          type: boolean
+          description: 省略时按 true 处理
+        cost_multiplier:
+          type: number
+          minimum: 0
+          description: 省略时按 1 处理
+        model_mapping:
+          type: string
+          nullable: true
+        weight:
+          type: integer
+          minimum: 0
+          description: 省略时按 0 处理
+        tag:
+          type: string
+          nullable: true
+        auto_ban:
+          type: boolean
+          description: 省略时按 false 处理
+        models:
+          type: string
+          nullable: true
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountGroupView'
+      required: [name, platform, type]
+    ProviderAccountListView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderAccountView'
+        total:
+          type: integer
+          format: int64
+      required: [items, total]
+    ProviderModelProbeRequest:
+      type: object
+      properties:
+        platform:
+          type: string
+        base_url:
+          type: string
+          nullable: true
+        api_key:
+          type: string
+          writeOnly: true
+      required: [platform, api_key]
+    ProviderModelTestRequest:
+      type: object
+      properties:
+        model:
+          type: string
+        prompt:
+          type: string
+          nullable: true
+      required: [model]
+    ProviderModelTestView:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        latency_ms:
+          type: integer
+          format: int64
+        reply:
+          type: string
+          nullable: true
+      required: [ok, latency_ms]
+    ModelGroupAdminView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        code:
+          type: string
+          pattern: '^[a-z0-9_-]+$'
+        base_price_ratio:
+          type: number
+          minimum: 0
+        models:
+          type: array
+          items:
+            type: string
+        access_policy:
+          type: string
+          enum: [PUBLIC, PRIVATE, AUTO_LEVEL]
+        status:
+          type: integer
+          enum: [1, 2]
+        description:
+          type: string
+          nullable: true
+        account_count:
+          type: integer
+          format: int64
+          minimum: 0
+        active_account_count:
+          type: integer
+          format: int64
+          minimum: 0
+        created_time:
+          type: integer
+          format: int64
+          nullable: true
+        updated_time:
+          type: integer
+          format: int64
+          nullable: true
+      required:
+        - id
+        - name
+        - code
+        - base_price_ratio
+        - models
+        - access_policy
+        - status
+        - account_count
+        - active_account_count
+    ModelGroupCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        code:
+          type: string
+          pattern: '^[a-z0-9_-]+$'
+        base_price_ratio:
+          type: number
+          minimum: 0
+          description: 省略时按 1 处理
+        models:
+          type: array
+          items:
+            type: string
+        access_policy:
+          type: string
+          enum: [PUBLIC, PRIVATE, AUTO_LEVEL]
+        description:
+          type: string
+          nullable: true
+      required: [name, code, access_policy]
+    ModelGroupUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        base_price_ratio:
+          type: number
+          minimum: 0
+        models:
+          type: array
+          items:
+            type: string
+        access_policy:
+          type: string
+          enum: [PUBLIC, PRIVATE, AUTO_LEVEL]
+        description:
+          type: string
+          nullable: true
+    ModelGroupStatusRequest:
+      type: object
+      properties:
+        status:
+          type: integer
+          enum: [1, 2]
+      required: [status]
+    ModelGroupAccessRequest:
+      type: object
+      properties:
+        subject_type:
+          type: string
+          enum: [USER, TOKEN]
+        subject_id:
+          type: integer
+          format: int64
+          minimum: 1
+      required: [subject_type, subject_id]
+    ModelGroupAccessView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        model_group_id:
+          type: integer
+          format: int64
+        subject_type:
+          type: string
+          enum: [USER, TOKEN]
+        subject_id:
+          type: integer
+          format: int64
+        created_time:
+          type: integer
+          format: int64
+          nullable: true
+      required: [id, model_group_id, subject_type, subject_id]
+    SetUserModelGroupsRequest:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+            pattern: '^[a-z0-9_-]+$'
+      required: [codes]
+    UserModelGroupView:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        price_ratio:
+          type: number
+          minimum: 0
+        models:
+          type: array
+          items:
+            type: string
+      required: [code, name, price_ratio, models]
+    ProviderAccountResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ProviderAccountView'
+    ProviderAccountListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ProviderAccountListView'
+    ProviderModelListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: string
+    ProviderModelTestResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ProviderModelTestView'
+    ModelGroupResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ModelGroupAdminView'
+    ModelGroupListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ModelGroupAdminView'
+    ModelGroupAccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ModelGroupAccessView'
+    ModelGroupAccessListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/ModelGroupAccessView'
+    UserModelGroupListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserModelGroupView'
     AdminBalanceAdjustRequest:
       type: object
       description: 管理员充值/扣费请求（amount 以 USD 计）
@@ -954,6 +1409,29 @@ components:
           type: string
       required:
         - id
+    ShelvePublicModelRequest:
+      type: object
+      description: 事务化发布模型到广场，并覆盖同步其价格与供货组归属
+      properties:
+        model_name:
+          type: string
+          description: 真实模型 ID，同时作为广场稳定公开键
+        base_price_ratio:
+          type: number
+          minimum: 0
+        enabled:
+          type: boolean
+        display_name:
+          type: string
+        description:
+          type: string
+        group_ids:
+          type: array
+          items:
+            type: integer
+      required:
+        - model_name
+        - group_ids
     PlatformModelMappingAdminView:
       type: object
       description: 超管底仓映射 A→B（仅 admin/root，客户绝不可见 upstream_name）
@@ -1049,213 +1527,6 @@ components:
         enabled:
           type: boolean
 
-    # ============ 渠道 DTO（模块五） ============
-    ChannelInfo:
-      type: object
-      description: 渠道多 Key 信息
-      properties:
-        is_multi_key:
-          type: boolean
-        multi_key_size:
-          type: integer
-        multi_key_mode:
-          type: string
-          description: 随机/轮询
-        multi_key_polling_index:
-          type: integer
-    ChannelAdminView:
-      type: object
-      description: 渠道管理视图（key 脱敏/不全量下发）
-      properties:
-        id:
-          type: integer
-        type:
-          type: integer
-        name:
-          type: string
-        status:
-          type: integer
-        weight:
-          type: integer
-        base_url:
-          type: string
-        models:
-          type: string
-        group:
-          type: string
-        priority:
-          type: integer
-          format: int64
-        auto_ban:
-          type: integer
-        balance:
-          type: number
-        used_quota:
-          type: integer
-          format: int64
-        response_time:
-          type: integer
-        test_time:
-          type: integer
-          format: int64
-        model_mapping:
-          type: string
-        status_code_mapping:
-          type: string
-        tag:
-          type: string
-        channel_info:
-          $ref: '#/components/schemas/ChannelInfo'
-        created_time:
-          type: integer
-          format: int64
-    ChannelCreateRequest:
-      type: object
-      properties:
-        type:
-          type: integer
-        key:
-          type: string
-        models:
-          type: string
-        name:
-          type: string
-        group:
-          type: string
-          default: default
-        priority:
-          type: integer
-          format: int64
-          default: 0
-        weight:
-          type: integer
-          default: 0
-        auto_ban:
-          type: integer
-          default: 1
-        base_url:
-          type: string
-        model_mapping:
-          type: string
-          description: JSON
-        status_code_mapping:
-          type: string
-          description: JSON ≤1024 字符
-        param_override:
-          type: string
-          description: JSON 请求体覆写
-        header_override:
-          type: string
-          description: JSON 请求头覆写
-        tag:
-          type: string
-        channel_info:
-          $ref: '#/components/schemas/ChannelInfo'
-      required:
-        - type
-        - key
-        - models
-    ChannelUpdateRequest:
-      allOf:
-        - $ref: '#/components/schemas/ChannelCreateRequest'
-        - type: object
-          properties:
-            id:
-              type: integer
-          required:
-            - id
-    BatchActionRequest:
-      type: object
-      description: 批量操作入参（ids + action）
-      properties:
-        ids:
-          type: array
-          items:
-            type: integer
-        action:
-          type: string
-      required:
-        - ids
-    ChannelTestResult:
-      type: object
-      properties:
-        success:
-          type: boolean
-        time:
-          type: number
-          description: 耗时 ms
-        message:
-          type: string
-    ChannelPoolMember:
-      type: object
-      description: 供应渠道池成员（AdminView，含 B，客户不可见）
-      properties:
-        channel_id:
-          type: integer
-        channel_name:
-          type: string
-        upstream_model:
-          type: string
-          description: B
-        group:
-          type: string
-        priority:
-          type: integer
-        weight:
-          type: integer
-        status:
-          type: integer
-        enabled:
-          type: boolean
-    ChannelModelCostAdminView:
-      type: object
-      description: 供应商成本倍率（AdminView，绝不下发客户）
-      properties:
-        id:
-          type: integer
-        channel_id:
-          type: integer
-        upstream_model:
-          type: string
-          description: B
-        cost_ratio:
-          type: number
-        completion_cost_ratio:
-          type: number
-        enabled:
-          type: boolean
-        effective_time:
-          type: integer
-          format: int64
-        source_unit_price:
-          type: number
-        remark:
-          type: string
-        created_time:
-          type: integer
-          format: int64
-        updated_time:
-          type: integer
-          format: int64
-    ChannelModelCostWriteRequest:
-      type: object
-      properties:
-        channel_id:
-          type: integer
-        upstream_model:
-          type: string
-        cost_ratio:
-          type: number
-        completion_cost_ratio:
-          type: number
-          description: 0=回落 CostRatio×现网 CompletionRatio
-        enabled:
-          type: boolean
-        remark:
-          type: string
-      required:
-        - channel_id
-        - upstream_model
 
     # ============ 日志与用量 DTO（模块八） ============
     UserLogView:
@@ -1857,31 +2128,6 @@ components:
           items:
             type: string
           description: 勾选要同步的模型集
-    ChannelTagRequest:
-      type: object
-      description: 按 tag 批量启停渠道入参
-      properties:
-        tag:
-          type: string
-      required:
-        - tag
-    ChannelOllamaRequest:
-      type: object
-      description: Ollama 模型拉取/删除入参
-      properties:
-        model:
-          type: string
-      required:
-        - model
-    ChannelUpstreamApplyRequest:
-      type: object
-      description: 探测结果应用到渠道入参（勾选模型集）
-      properties:
-        models:
-          type: array
-          items:
-            type: string
-          description: 勾选的上游模型集
 
   responses:
     UnauthorizedError:
@@ -2269,6 +2515,11 @@ paths:
                   type: string
                 status:
                   type: integer
+                discount_ratio:
+                  type: number
+                  format: double
+                  minimum: 0
+                  description: 用户售价折扣；0 表示免费，1 表示不打折
               required: [id]
       responses:
         '200':
@@ -4000,6 +4251,37 @@ paths:
           $ref: '#/components/responses/BadRequestError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+  /api/public_models/shelve:
+    post:
+      tags: [model]
+      summary: 事务化发布模型到广场
+      description: 幂等创建或更新广场商品，并在同一数据库事务内覆盖同步价格与供货组归属。
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelvePublicModelRequest'
+      responses:
+        '200':
+          description: 发布后的广场模型
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PublicModelAdminView'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
   /api/public_models/{id}:
     delete:
       tags: [model]
@@ -5774,658 +6056,120 @@ paths:
                 $ref: '#/components/schemas/SuccessResponse'
         '403':
           $ref: '#/components/responses/ForbiddenError'
-  # ==================== Gap-1 补：模块五 §5.1 渠道 CRUD/搜索/批量（AdminAuth，F-2016） ====================
-  /api/channel/:
+  # ==================== 供应账号：账号池、成本倍率与上游连接 ====================
+  /api/admin/accounts:
     get:
-      tags: [channel]
-      summary: 渠道列表（分页）
-      x-function-id: F-2016
-      description: PRD CH-1。key 脱敏/不全量下发。
+      tags: [provider-account]
+      summary: 供应账号列表
       security:
         - adminAuth: []
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/PageSizeParam'
-        - name: group
-          in: query
-          schema:
-            type: string
-        - name: type
+        - name: p
           in: query
           schema:
             type: integer
-        - name: tag
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: platform
           in: query
           schema:
             type: string
         - name: status
           in: query
           schema:
-            type: integer
-      responses:
-        '200':
-          description: 渠道列表（AdminView，key 脱敏）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          items:
-                            type: array
-                            items:
-                              $ref: '#/components/schemas/ChannelAdminView'
-                          total:
-                            type: integer
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-    post:
-      tags: [channel]
-      summary: 创建渠道
-      x-function-id: F-2016
-      description: 含 F-2020 多Key / F-2021 模型映射 / F-2025 覆写 / F-2022 状态码映射。Status=1 默认启用。
-      security:
-        - adminAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelCreateRequest'
-      responses:
-        '200':
-          description: 创建后渠道（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ChannelAdminView'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-    put:
-      tags: [channel]
-      summary: 编辑渠道
-      x-function-id: F-2016
-      description: 含 F-2020/F-2021/F-2022/F-2025。覆盖式。
-      security:
-        - adminAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelUpdateRequest'
-      responses:
-        '200':
-          description: 更新后渠道（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ChannelAdminView'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/search:
-    get:
-      tags: [channel]
-      summary: 渠道搜索
-      x-function-id: F-2016
-      security:
-        - adminAuth: []
-      parameters:
-        - $ref: '#/components/parameters/KeywordParam'
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/PageSizeParam'
-      responses:
-        '200':
-          description: 搜索结果（AdminView，同列表）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          items:
-                            type: array
-                            items:
-                              $ref: '#/components/schemas/ChannelAdminView'
-                          total:
-                            type: integer
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/{id}:
-    delete:
-      tags: [channel]
-      summary: 删除渠道
-      x-function-id: F-2016
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: 删除成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/batch:
-    post:
-      tags: [channel]
-      summary: 批量操作渠道
-      x-function-id: F-2016
-      description: 幂等键 (ids, action)。
-      security:
-        - adminAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchActionRequest'
-      responses:
-        '200':
-          description: 受影响数量
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: integer
-                        description: 受影响 count
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  # ==================== Gap-1 补：模块五 §5.2 渠道测试/余额/按 tag 启停（AdminAuth，F-2017~F-2019） ====================
-  /api/channel/test:
-    get:
-      tags: [channel]
-      summary: 全量渠道测试
-      x-function-id: F-2017
-      security:
-        - adminAuth: []
-      responses:
-        '200':
-          description: 各渠道测试结果汇总（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ChannelTestResult'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/test/{id}:
-    get:
-      tags: [channel]
-      summary: 单渠道连通性测试
-      x-function-id: F-2017
-      description: 七类异步渠道（MJ/Suno/Kling/Jimeng/DoubaoVideo/Vidu）不支持。写 test_time/response_time。
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-        - name: model
-          in: query
-          schema:
             type: string
-      responses:
-        '200':
-          description: 测试结果（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ChannelTestResult'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/update_balance:
-    get:
-      tags: [channel]
-      summary: 全量余额更新
-      x-function-id: F-2018
-      security:
-        - adminAuth: []
-      responses:
-        '200':
-          description: 批量刷新结果（AdminView）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/update_balance/{id}:
-    get:
-      tags: [channel]
-      summary: 单渠道余额更新
-      x-function-id: F-2018
-      description: 写 balance。
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: 最新余额（AdminView，USD）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          balance:
-                            type: number
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/tag/enable:
-    post:
-      tags: [channel]
-      summary: 按 tag 批量启用渠道
-      x-function-id: F-2019
-      description: 该 tag 下渠道 Status=ChannelStatusEnabled(1)。幂等键 tag。
-      security:
-        - adminAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelTagRequest'
-      responses:
-        '200':
-          description: 启用成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/tag/disable:
-    post:
-      tags: [channel]
-      summary: 按 tag 批量禁用渠道
-      x-function-id: F-2019
-      description: 该 tag 下渠道 Status=ChannelStatusManuallyDisabled(2)（手动禁用，不自动恢复）。幂等键 tag。
-      security:
-        - adminAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelTagRequest'
-      responses:
-        '200':
-          description: 禁用成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  # ==================== Gap-1 补：模块五 §5.3 上游模型探测 / Ollama 管理（AdminAuth，F-2026/F-2027） ====================
-  /api/channel/fetch_models/{id}:
-    post:
-      tags: [channel]
-      summary: 上游模型探测（fetch）
-      x-function-id: F-2026
-      description: 预览，不改 Models。
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: 上游模型名列表（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          type: string
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/{id}/upstream/apply:
-    post:
-      tags: [channel]
-      summary: 探测结果应用到渠道
-      x-function-id: F-2026
-      description: 覆盖式应用，更新渠道 models。
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelUpstreamApplyRequest'
-      responses:
-        '200':
-          description: 更新后渠道（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ChannelAdminView'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/{id}/ollama/pull:
-    post:
-      tags: [channel]
-      summary: Ollama 模型拉取
-      x-function-id: F-2027
-      description: 仅 Ollama 类型渠道适用。幂等键 (channel_id, model, action)。
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelOllamaRequest'
-      responses:
-        '200':
-          description: 拉取成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/{id}/ollama/delete:
-    post:
-      tags: [channel]
-      summary: Ollama 模型删除
-      x-function-id: F-2027
-      description: 仅 Ollama 类型渠道适用。幂等键 (channel_id, model, action)。
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChannelOllamaRequest'
-      responses:
-        '200':
-          description: 删除成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessResponse'
-        '400':
-          $ref: '#/components/responses/BadRequestError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  /api/channel/{id}/ollama/version:
-    get:
-      tags: [channel]
-      summary: Ollama 版本查询
-      x-function-id: F-2027
-      security:
-        - adminAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Ollama 版本（AdminView）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          version:
-                            type: string
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  # ==================== Gap-1 补：模块五 §5.6 供应渠道池（AdminAuth/RootAuth，F-6005，含 B 客户不可见） ====================
-  /api/channel/pool:
-    get:
-      tags: [channel]
-      summary: 按对外模型 A / 真实模型 B 查供应渠道池（管理端）
-      x-function-id: F-6005
-      description: |
-        PRD CH-6。响应为 ChannelPoolMemberAdminView（含 upstream_model=B + channel 维），
-        仅 AdminAuth/RootAuth；客户绝不可见。同一 A→B 池成员必须同品质（红线 ADR-BILL-05）。
-      security:
-        - adminAuth: []
-        - rootAuth: []
-      parameters:
-        - name: public_name
-          in: query
-          description: 对外名 A
-          schema:
-            type: string
-        - name: upstream_model
-          in: query
-          description: 真实模型 B（客户不可见）
-          schema:
-            type: string
+            enum: [active, disabled, rate_limited]
         - name: group
           in: query
           schema:
             type: string
-      responses:
-        '200':
-          description: 渠道池成员列表（AdminView，含 B）
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          items:
-                            type: array
-                            items:
-                              $ref: '#/components/schemas/ChannelPoolMember'
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
-  # ==================== Gap-1 补：模块五 §5.7 供应商成本配置（AdminAuth/RootAuth，F-6006，含 cost 客户不可见） ====================
-  /api/channel_model_costs:
-    get:
-      tags: [channel]
-      summary: 成本倍率列表（管理端）
-      x-function-id: F-6006
-      description: |
-        PRD CH-7。响应为 ChannelModelCostAdminView（含 cost_ratio + upstream_model=B），
-        仅 AdminAuth/RootAuth；客户无任何读路径。
-      security:
-        - adminAuth: []
-        - rootAuth: []
-      parameters:
-        - name: channel_id
+        - name: search
           in: query
-          schema:
-            type: integer
-        - name: upstream_model
-          in: query
-          description: 真实模型 B（客户不可见）
           schema:
             type: string
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/PageSizeParam'
       responses:
         '200':
-          description: 成本倍率列表（AdminView，含 cost/B）
+          description: 分页结果；total 使用完整过滤条件
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          items:
-                            type: array
-                            items:
-                              $ref: '#/components/schemas/ChannelModelCostAdminView'
-                          total:
-                            type: integer
-        '401':
-          $ref: '#/components/responses/UnauthorizedError'
+                $ref: '#/components/schemas/ProviderAccountListResponse'
         '403':
           $ref: '#/components/responses/ForbiddenError'
     post:
-      tags: [channel]
-      summary: 创建/更新成本倍率（超管手填）
-      x-function-id: F-6006
-      description: |
-        同 (channel_id, upstream_model) 已有行则更新，无则 Insert（uniqueIndex uk_channel_model）。
-        写时刷内存缓存 [channelId][upstreamModel]→CostRatio。
+      tags: [provider-account]
+      summary: 创建供应账号
       security:
         - adminAuth: []
-        - rootAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ChannelModelCostWriteRequest'
+              $ref: '#/components/schemas/ProviderAccountWriteRequest'
       responses:
         '200':
-          description: 落库后成本行（AdminView，含 cost/B）
+          description: 创建后的脱敏账号视图
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ChannelModelCostAdminView'
+                $ref: '#/components/schemas/ProviderAccountResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
-  /api/channel_model_costs/{id}:
-    delete:
-      tags: [channel]
-      summary: 删除成本倍率
-      x-function-id: F-6006
-      description: 删后该渠道×B 成本视为缺失记 0+告警。
+  /api/admin/accounts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [provider-account]
+      summary: 供应账号详情
       security:
         - adminAuth: []
-        - rootAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
+      responses:
+        '200':
+          description: 脱敏账号视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderAccountResponse'
+    put:
+      tags: [provider-account]
+      summary: 覆盖更新供应账号
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderAccountWriteRequest'
+      responses:
+        '200':
+          description: 更新后的脱敏账号视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderAccountResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+    delete:
+      tags: [provider-account]
+      summary: 删除供应账号
+      security:
+        - adminAuth: []
       responses:
         '200':
           description: 删除成功
@@ -6433,5 +6177,322 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
-        '403':
-          $ref: '#/components/responses/ForbiddenError'
+  /api/admin/accounts/{id}/toggle:
+    patch:
+      tags: [provider-account]
+      summary: 启用或禁用供应账号
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: enable
+          in: query
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: 更新后的账号视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderAccountResponse'
+  /api/admin/accounts/probe-models:
+    post:
+      tags: [provider-account]
+      summary: 使用表单连接信息探测上游模型
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderModelProbeRequest'
+      responses:
+        '200':
+          description: 上游模型 ID 列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderModelListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+  /api/admin/accounts/{id}/test-model:
+    post:
+      tags: [provider-account]
+      summary: 测试已保存账号的模型连通性
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderModelTestRequest'
+      responses:
+        '200':
+          description: 连通性测试结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderModelTestResponse'
+  /api/admin/accounts/{id}/test-model/stream:
+    post:
+      tags: [provider-account]
+      summary: 流式测试已保存账号的模型连通性
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderModelTestRequest'
+      responses:
+        '200':
+          description: SSE 测试事件流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  # ==================== 价格与供货组：售价、供货池与访问授权 ====================
+  /api/admin/model_group:
+    get:
+      tags: [model-group]
+      summary: 价格与供货组列表
+      security:
+        - adminAuth: []
+      parameters:
+        - name: access_policy
+          in: query
+          schema:
+            type: string
+            enum: [PUBLIC, PRIVATE, AUTO_LEVEL]
+      responses:
+        '200':
+          description: 价格组列表，含绑定账号统计
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupListResponse'
+    post:
+      tags: [model-group]
+      summary: 创建价格与供货组
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelGroupCreateRequest'
+      responses:
+        '200':
+          description: 创建后的价格组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+  /api/admin/model_group/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    put:
+      tags: [model-group]
+      summary: 更新价格与供货组
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelGroupUpdateRequest'
+      responses:
+        '200':
+          description: 更新后的价格组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupResponse'
+    delete:
+      tags: [model-group]
+      summary: 删除价格与供货组
+      description: 仍绑定供应账号时返回 409
+      security:
+        - adminAuth: []
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '409':
+          description: 价格组仍被供应账号使用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/admin/model_group/{id}/status:
+    patch:
+      tags: [model-group]
+      summary: 启用或禁用价格与供货组
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelGroupStatusRequest'
+      responses:
+        '200':
+          description: 更新后的价格组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupResponse'
+  /api/admin/model_group/{id}/access:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [model-group]
+      summary: 价格组授权清单
+      security:
+        - adminAuth: []
+      responses:
+        '200':
+          description: 授权记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupAccessListResponse'
+    post:
+      tags: [model-group]
+      summary: 授权用户或令牌访问价格组
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelGroupAccessRequest'
+      responses:
+        '200':
+          description: 新授权记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupAccessResponse'
+  /api/admin/model_group/access/{accessId}:
+    delete:
+      tags: [model-group]
+      summary: 撤销价格组授权
+      security:
+        - adminAuth: []
+      parameters:
+        - name: accessId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 撤销成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+  /api/admin/model_group/user/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [model-group]
+      summary: 查询用户已授权的私有价格组
+      security:
+        - adminAuth: []
+      responses:
+        '200':
+          description: 用户授权价格组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupListResponse'
+    put:
+      tags: [model-group]
+      summary: 覆盖设置用户的私有价格组授权
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetUserModelGroupsRequest'
+      responses:
+        '200':
+          description: 设置后的用户授权价格组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelGroupListResponse'
+  /api/user/self/model_groups:
+    get:
+      tags: [model-group]
+      summary: 当前用户可选价格组
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: 已启用、模型集非空且当前用户可访问的价格组
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserModelGroupListResponse'

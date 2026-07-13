@@ -44,7 +44,7 @@ public class Account {
     /** 凭证 JSON（敏感，绝不下发视图）。 */
     private String credentials;
 
-    /** 上游 API base url（可空；转发用，空则回落 channel.baseUrl）。 */
+    /** 上游 API base url（可空；已知平台转发时回落官方地址，自定义平台必须填写）。 */
     private String baseUrl;
 
     /** 并发度（>=1）。 */
@@ -71,8 +71,8 @@ public class Account {
     /** 过期是否自动暂停（缺省 true）。 */
     private boolean autoPauseOnExpired;
 
-    /** 账号级售价倍率（>=0，默认 1.0；售价 = A倍率 × group倍率 × account倍率）。 */
-    private java.math.BigDecimal rateMultiplier;
+    /** 账号成本倍率（>=0，默认 1.0；成本 = A 基准倍率 × account 倍率）。 */
+    private java.math.BigDecimal costMultiplier;
 
     /** 模型映射 JSON（A→B，可空；如 {"gpt-4":"gpt-4-turbo"}）。 */
     private String modelMapping;
@@ -113,7 +113,7 @@ public class Account {
     private Account(Long id, String name, String platform, String type, String credentials,
                     String baseUrl, int concurrency, int priority, AccountStatus status, Long rateLimitedAt,
                     Long rateLimitResetAt, Long overloadUntil, Long expiresAt,
-                    boolean autoPauseOnExpired, java.math.BigDecimal rateMultiplier,
+                    boolean autoPauseOnExpired, java.math.BigDecimal costMultiplier,
                     String modelMapping, int weight, String tag, boolean autoBan,
                     Integer responseTime, Long testTime, java.math.BigDecimal balance,
                     java.math.BigDecimal usedQuota, String models,
@@ -132,7 +132,7 @@ public class Account {
         this.overloadUntil = overloadUntil;
         this.expiresAt = expiresAt;
         this.autoPauseOnExpired = autoPauseOnExpired;
-        this.rateMultiplier = normalizeMultiplier(rateMultiplier);
+        this.costMultiplier = normalizeMultiplier(costMultiplier);
         this.modelMapping = normalizeJson(modelMapping);
         this.weight = weight < 0 ? 0 : weight;
         this.tag = normalizeText(tag);
@@ -162,7 +162,7 @@ public class Account {
      * @param priority           优先级（可空/&lt;0→0；缺省 50）
      * @param expiresAt          过期时刻 epoch 秒（可空）
      * @param autoPauseOnExpired 过期自动暂停（可空→true）
-     * @param rateMultiplier     账号级售价倍率（可空/&lt;0→1.0）
+     * @param costMultiplier     账号成本倍率（可空→1.0，负数非法）
      * @param modelMapping       模型映射 JSON（可空）
      * @param weight             路由权重（可空/&lt;0→0）
      * @param tag                标签（可空）
@@ -174,7 +174,7 @@ public class Account {
      */
     public static Account create(String name, String platform, String type, String credentials,
                                  String baseUrl, Integer concurrency, Integer priority, Long expiresAt,
-                                 Boolean autoPauseOnExpired, java.math.BigDecimal rateMultiplier,
+                                 Boolean autoPauseOnExpired, java.math.BigDecimal costMultiplier,
                                  String modelMapping, Integer weight, String tag, Boolean autoBan,
                                  String models, List<AccountGroupRef> groups) {
         long now = Instant.now().getEpochSecond();
@@ -191,7 +191,7 @@ public class Account {
                 null, null, null,
                 expiresAt,
                 autoPauseOnExpired == null || autoPauseOnExpired,
-                normalizeMultiplier(rateMultiplier),
+                normalizeMultiplier(costMultiplier),
                 modelMapping,
                 weight == null || weight < 0 ? 0 : weight,
                 tag,
@@ -211,14 +211,14 @@ public class Account {
                                     String credentials, String baseUrl, int concurrency, int priority,
                                     String status, Long rateLimitedAt, Long rateLimitResetAt,
                                     Long overloadUntil, Long expiresAt, boolean autoPauseOnExpired,
-                                    java.math.BigDecimal rateMultiplier,
+                                    java.math.BigDecimal costMultiplier,
                                     String modelMapping, int weight, String tag, boolean autoBan,
                                     Integer responseTime, Long testTime, java.math.BigDecimal balance,
                                     java.math.BigDecimal usedQuota, String models,
                                     List<AccountGroupRef> groups, Long createdTime, Long updatedTime) {
         return new Account(id, name, platform, type, credentials, baseUrl, concurrency, priority,
                 AccountStatus.fromCode(status), rateLimitedAt, rateLimitResetAt, overloadUntil,
-                expiresAt, autoPauseOnExpired, rateMultiplier,
+                expiresAt, autoPauseOnExpired, costMultiplier,
                 modelMapping, weight, tag, autoBan, responseTime, testTime, balance, usedQuota, models,
                 groups, createdTime, updatedTime);
     }
@@ -232,7 +232,7 @@ public class Account {
      */
     public void update(String name, String platform, String type, String newCredentials,
                        String baseUrl, Integer concurrency, Integer priority, Long expiresAt,
-                       Boolean autoPauseOnExpired, java.math.BigDecimal rateMultiplier,
+                       Boolean autoPauseOnExpired, java.math.BigDecimal costMultiplier,
                        String modelMapping, Integer weight, String tag, Boolean autoBan,
                        String models, List<AccountGroupRef> groups) {
         this.name = requireText(name, "name");
@@ -248,7 +248,7 @@ public class Account {
         if (autoPauseOnExpired != null) {
             this.autoPauseOnExpired = autoPauseOnExpired;
         }
-        this.rateMultiplier = normalizeMultiplier(rateMultiplier);
+        this.costMultiplier = normalizeMultiplier(costMultiplier);
         this.modelMapping = normalizeJson(modelMapping);
         this.weight = weight == null || weight < 0 ? 0 : weight;
         this.tag = normalizeText(tag);
@@ -426,9 +426,15 @@ public class Account {
         return (raw == null || raw < 0) ? DEFAULT_PRIORITY : raw;
     }
 
-    /** 倍率归一：null 或负 → 1.0（不打折/不加价）。 */
+    /** 成本倍率归一：null → 1.0；负数是配置错误，明确拒绝。 */
     private static java.math.BigDecimal normalizeMultiplier(java.math.BigDecimal raw) {
-        return (raw == null || raw.signum() < 0) ? java.math.BigDecimal.ONE : raw;
+        if (raw == null) {
+            return java.math.BigDecimal.ONE;
+        }
+        if (raw.signum() < 0) {
+            throw new InvalidAccountParameterException("cost multiplier must be >= 0");
+        }
+        return raw;
     }
 
     // ---- 只读访问器（聚合状态对外只读；credentials 仅基础设施层持久化用，不进视图） ----
@@ -458,7 +464,7 @@ public class Account {
         return credentials;
     }
 
-    /** @return 上游 API base url（可空；转发用，空则回落 channel.baseUrl） */
+    /** @return 上游 API base url（可空；解析默认值由 relay 防腐投影负责） */
     public String baseUrl() {
         return baseUrl;
     }
@@ -503,9 +509,9 @@ public class Account {
         return autoPauseOnExpired;
     }
 
-    /** @return 账号级售价倍率（>=0，默认 1.0） */
-    public java.math.BigDecimal rateMultiplier() {
-        return rateMultiplier;
+    /** @return 账号成本倍率（>=0，默认 1.0） */
+    public java.math.BigDecimal costMultiplier() {
+        return costMultiplier;
     }
 
     /** @return 模型映射 JSON（可空） */
@@ -554,7 +560,7 @@ public class Account {
     }
 
     /**
-     * 是否精确支持某模型名（方案乙：选账号按模型 A 反查的精确判定，充血行为）。
+     * 是否精确支持某模型名（按价格组 + 模型选账号时的精确判定，充血行为）。
      *
      * <p>{@link #models} 是逗号分隔串，本方法按逗号切分后<b>精确</b>比对（去首尾空白），避免 SQL LIKE
      * 粗筛的子串误命中（如 "gpt-4" 误命中 "gpt-4o"）。models 为空（账号未声明可服务模型）时返回

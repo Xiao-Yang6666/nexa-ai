@@ -29,6 +29,25 @@ public interface TokenRepository {
     Token save(Token token);
 
     /**
+     * 仅更新令牌状态，避免 status_only 管理操作把并发 Relay 计量产生的额度与访问时间覆盖回旧值。
+     *
+     * @param token 已应用目标状态的令牌
+     * @return 从数据库重新读取的令牌
+     */
+    Token updateStatus(Token token);
+
+    /**
+     * 原子记录一次已成功交付的 Relay 用量，并定向失效该 key 的鉴权缓存。
+     * 无限额度令牌仅累计 used_quota；有限额度同时把 remain_quota 扣至不低于 0。
+     *
+     * @param tokenId    令牌 id
+     * @param userId     鉴权时确认的归属用户 id
+     * @param quotaSell  本次售价额度（可为 0）
+     * @param accessedAt 完成时间 epoch 秒
+     */
+    void recordSuccessfulUsage(long tokenId, long userId, long quotaSell, long accessedAt);
+
+    /**
      * 按主键查令牌（不含已软删除）。
      *
      * @param id 令牌主键

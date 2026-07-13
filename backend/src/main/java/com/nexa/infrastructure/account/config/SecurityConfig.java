@@ -109,6 +109,8 @@ public class SecurityConfig {
                                 "/api/user/passkey/login/begin",  // F-1029 passkey 登录发起（security: []）
                                 "/api/user/passkey/login/finish"  // F-1029 passkey 登录完成（security: []，登录入口）
                         ).permitAll()
+                        // tokenReadAuth 端点自行校验 Nexa API Key；路径层不要求 JWT/session。
+                        .requestMatchers("/api/usage/token", "/api/log/token").permitAll()
                         // ===== USER self-scope 子路径：先于下面宽泛的 admin 门槛显式放到 authenticated() =====
                         // 【为什么必须放在 admin 规则之前】Spring Security matcher 顺序敏感，且路径级 admin 门槛若用
                         // 宽泛前缀会吞掉这些 USER 级子路径。这些端点本人 self-scope，由各 controller 方法级

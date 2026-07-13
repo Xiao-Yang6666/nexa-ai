@@ -6,10 +6,15 @@ import com.nexa.domain.model.exception.PublicModelNotFoundException;
 import com.nexa.domain.model.model.PublicModel;
 import com.nexa.domain.model.repository.PublicModelRepository;
 import com.nexa.domain.model.vo.Pagination;
+import com.nexa.domain.modelgroup.model.ModelGroup;
+import com.nexa.domain.modelgroup.repository.ModelGroupRepository;
+import com.nexa.domain.modelgroup.vo.ModelNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,14 +31,19 @@ import java.util.Optional;
 public class ManagePublicModelUseCase {
 
     private final PublicModelRepository repository;
+    private final ModelGroupRepository modelGroupRepository;
     private final RefreshPricingPort refreshPricing;
 
     /**
      * @param repository     对外模型仓储
+     * @param modelGroupRepository 价格与供货组仓储
      * @param refreshPricing 定价缓存刷新端口（PublicModel 改价后必须触发，F-6001 对齐 ML-1）
      */
-    public ManagePublicModelUseCase(PublicModelRepository repository, RefreshPricingPort refreshPricing) {
+    public ManagePublicModelUseCase(PublicModelRepository repository,
+                                    ModelGroupRepository modelGroupRepository,
+                                    RefreshPricingPort refreshPricing) {
         this.repository = repository;
+        this.modelGroupRepository = modelGroupRepository;
         this.refreshPricing = refreshPricing;
     }
 
@@ -115,6 +125,9 @@ public class ManagePublicModelUseCase {
         PublicModel model = existing.orElseThrow(() -> new PublicModelNotFoundException(id));
         model.update(basePriceRatio, usePrice, basePrice, enabled, displayName, sortOrder, description);
         PublicModel saved = repository.save(model);
+        if (Boolean.FALSE.equals(enabled)) {
+            removeFromAllModelGroups(model.publicName());
+        }
         refreshPricing.refresh();
         return saved;
     }
@@ -127,10 +140,26 @@ public class ManagePublicModelUseCase {
      */
     @Transactional
     public void delete(long id) {
-        if (repository.findById(id).isEmpty()) {
-            throw new PublicModelNotFoundException(id);
-        }
+        PublicModel model = repository.findById(id)
+                .orElseThrow(() -> new PublicModelNotFoundException(id));
         repository.deleteById(id);
+        removeFromAllModelGroups(model.publicName());
         refreshPricing.refresh();
+    }
+
+    /**
+     * 从全部存活价格与供货组移除模型。调用者事务同时覆盖商品状态与组成员关系，任何一步失败均回滚。
+     */
+    private void removeFromAllModelGroups(String modelName) {
+        long now = Instant.now().getEpochSecond();
+        for (ModelGroup group : modelGroupRepository.findAll()) {
+            if (!group.containsModel(modelName)) {
+                continue;
+            }
+            List<String> remaining = new ArrayList<>(group.models().values());
+            remaining.remove(modelName);
+            group.update(null, null, ModelNames.of(remaining), null, null, now);
+            modelGroupRepository.save(group);
+        }
     }
 }

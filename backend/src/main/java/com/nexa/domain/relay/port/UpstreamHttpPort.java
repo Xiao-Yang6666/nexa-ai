@@ -56,6 +56,14 @@ public interface UpstreamHttpPort {
         /** 收到一块上游 SSE 原始字节（一个或多个事件）。 */
         void onChunk(byte[] rawChunk);
 
+        /**
+         * 业务终态是否已到达。传输层在每个 SSE 事件后检查，为 true 时立即停止读取并关闭上游响应，
+         * 避免上游发出 {@code [DONE]}/{@code message_stop} 后保持 TCP 连接导致请求挂起。
+         */
+        default boolean isTerminal() {
+            return false;
+        }
+
         /** 上游流正常结束（2xx 完成）。 */
         void onComplete(int statusCode);
 

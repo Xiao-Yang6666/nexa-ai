@@ -1,5 +1,7 @@
 package com.nexa.application.token;
 
+import com.nexa.application.token.port.TokenGroupValidationPort;
+import com.nexa.domain.token.exception.InvalidTokenParameterException;
 import com.nexa.domain.token.exception.TokenAccessDeniedException;
 import com.nexa.domain.token.exception.TokenNotFoundException;
 import com.nexa.domain.token.model.Token;
@@ -20,10 +22,13 @@ import com.nexa.application.token.command.UpdateTokenCommand;
 public class UpdateTokenUseCase {
 
     private final TokenRepository tokenRepository;
+    private final TokenGroupValidationPort groupValidationPort;
 
     /** @param tokenRepository 令牌仓储 */
-    public UpdateTokenUseCase(TokenRepository tokenRepository) {
+    public UpdateTokenUseCase(TokenRepository tokenRepository,
+                              TokenGroupValidationPort groupValidationPort) {
         this.tokenRepository = tokenRepository;
+        this.groupValidationPort = groupValidationPort;
     }
 
     /**
@@ -46,6 +51,10 @@ public class UpdateTokenUseCase {
             // status_only=true：只切换启用/禁用，其余字段一律不动（避免脱敏占位回写）。
             token.applyStatus(command.status());
         } else {
+            if (!groupValidationPort.canBind(command.actorUserId(), command.group())) {
+                throw new InvalidTokenParameterException(
+                        "invalid or unauthorized group: must bind an accessible package group");
+            }
             token.update(
                     command.name(),
                     command.remainQuota(),
@@ -58,7 +67,9 @@ public class UpdateTokenUseCase {
                     command.crossGroupRetry(),
                     command.endpointLimits());
         }
-        Token saved = tokenRepository.save(token);
+        Token saved = command.statusOnly()
+                ? tokenRepository.updateStatus(token)
+                : tokenRepository.save(token);
         // 写穿失效：禁用立即生效；编辑（额度/过期/分组）也清缓存避免 /v1/* 鉴权读到旧值（T12/CR-05）。
         tokenRepository.evictAuthCache(saved.key());
         return saved;

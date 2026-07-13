@@ -41,6 +41,12 @@ public interface UserQuotaAccount {
     void debit(long userId, Quota amount);
 
     /**
+     * 结算一次已成功的 Relay 请求：扣减余额、累加已用额度并增加请求数。
+     * 即使 amount 为 0 也必须记录请求次数。
+     */
+    void recordConsumption(long userId, Quota amount);
+
+    /**
      * 从用户余额扣减，<b>扣到 0 为止</b>（管理员手动扣费，不允许欠费）。
      *
      * <p>原子语义：{@code users.quota = GREATEST(quota - amount, 0)}，并返回<b>实际扣减额</b>

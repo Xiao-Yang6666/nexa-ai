@@ -65,6 +65,19 @@ public class JdbcUserQuotaAccount implements UserQuotaAccount {
 
     /** {@inheritDoc} */
     @Override
+    public void recordConsumption(long userId, Quota amount) {
+        int affected = jdbcTemplate.update(
+                "UPDATE users SET quota = quota - ?, used_quota = used_quota + ?, "
+                        + "request_count = request_count + 1 WHERE id = ? AND deleted_at IS NULL",
+                amount.value(), amount.value(), userId);
+        if (affected == 0) {
+            throw new InvalidBillingParameterException(
+                    "cannot settle usage: user not found or deleted, id=" + userId);
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Quota debitToZero(long userId, Quota amount) {
         if (amount.isZero()) {
             return Quota.ZERO;

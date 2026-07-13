@@ -1,5 +1,8 @@
 # 灵活模型组管理重构设计
 
+> 本文保留为早期方案记录。供应账号、价格组、账号池和倍率的现行架构基线以
+> [account-group-pricing-architecture.md](./account-group-pricing-architecture.md) 为准。
+
 ## 1. 现状分析
 
 ### 1.1 当前链路

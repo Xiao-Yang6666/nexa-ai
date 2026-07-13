@@ -1,6 +1,7 @@
 package com.nexa.interfaces.api.model;
 
 import com.nexa.application.model.ManagePublicModelUseCase;
+import com.nexa.application.model.ShelvePublicModelUseCase;
 import com.nexa.domain.model.model.PublicModel;
 import com.nexa.domain.model.vo.Pagination;
 import com.nexa.interfaces.web.ApiResponse;
@@ -34,10 +35,27 @@ import java.util.List;
 public class PublicModelController {
 
     private final ManagePublicModelUseCase useCase;
+    private final ShelvePublicModelUseCase shelveUseCase;
 
-    /** @param useCase 对外模型 CRUD 用例 */
-    public PublicModelController(ManagePublicModelUseCase useCase) {
+    /**
+     * @param useCase       对外模型 CRUD 用例
+     * @param shelveUseCase 商品与供货组事务发布用例
+     */
+    public PublicModelController(ManagePublicModelUseCase useCase,
+                                 ShelvePublicModelUseCase shelveUseCase) {
         this.useCase = useCase;
+        this.shelveUseCase = shelveUseCase;
+    }
+
+    /**
+     * 幂等发布模型到广场，并在同一事务内覆盖同步价格与供货组归属。
+     *
+     * @param request 目标发布状态；model_name 固定等于真实模型 ID
+     * @return 发布后的广场模型
+     */
+    @PostMapping("/shelve")
+    public ApiResponse<PublicModelAdminVO> shelve(@RequestBody ShelvePublicModelRequest request) {
+        return ApiResponse.okData(PublicModelAdminVO.from(shelveUseCase.shelve(request.toCommand())));
     }
 
     /**

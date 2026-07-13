@@ -13,6 +13,7 @@ import com.nexa.domain.relay.port.UpstreamResponse;
 import com.nexa.domain.relay.repository.RelayLogRepository;
 import com.nexa.domain.relay.repository.UserModelAliasRepository;
 import com.nexa.domain.relay.vo.LogType;
+import com.nexa.domain.token.repository.TokenRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -20,12 +21,14 @@ import org.mockito.ArgumentCaptor;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -49,6 +52,7 @@ class RelayForwardUseCaseRetryTest {
     private UpstreamHttpPort upstreamHttpPort;
     private RelayLogRepository logRepo;
     private UserQuotaAccount userQuotaAccount;
+    private TokenRepository tokenRepository;
     private RelayForwardUseCase useCase;
 
     /** 可编程账号选择桩：按已尝试 accountId 集合返回下一个候选或空。 */
@@ -64,6 +68,7 @@ class RelayForwardUseCaseRetryTest {
         KeyLimitGuard keyLimitGuard = mock(KeyLimitGuard.class);
         PublicModelRepository publicModelRepo = mock(PublicModelRepository.class);
         userQuotaAccount = mock(UserQuotaAccount.class);
+        tokenRepository = mock(TokenRepository.class);
         accountSelection = new StubAccountSelection();
 
         when(l1Repo.findTargetByAlias(any(), anyString())).thenReturn(Optional.empty());
@@ -71,11 +76,12 @@ class RelayForwardUseCaseRetryTest {
 
         useCase = new RelayForwardUseCase(l1Repo, logRepo, upstreamHttpPort,
                 new ObjectMapper(), keyLimitGuard, publicModelRepo, userQuotaAccount,
-                groupCode -> Optional.empty(),
+                groupCode -> Optional.of(BigDecimal.ONE),
                 (groupCode, userId, tokenId, model) -> true,
                 accountSelection,
-                userId -> BigDecimal.ONE);
-        auth = new RelayAuthContext(7L, "alice", "default", null, null);
+                userId -> BigDecimal.ONE,
+                tokenRepository);
+        auth = new RelayAuthContext(7L, "alice", "default", 99L, "test-key");
     }
 
     private static SelectedAccount account(long id) {
@@ -92,18 +98,32 @@ class RelayForwardUseCaseRetryTest {
         UpstreamResponse err503 = UpstreamResponse.of(503, Map.of(), "{\"error\":{\"message\":\"busy\"}}".getBytes());
         UpstreamResponse ok = UpstreamResponse.of(200, Map.of(),
                 "{\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":5}}".getBytes());
-        when(upstreamHttpPort.send(any(UpstreamRequest.class))).thenReturn(err503, ok);
+        AtomicInteger attempts = new AtomicInteger();
+        when(upstreamHttpPort.send(any(UpstreamRequest.class))).thenAnswer(invocation -> {
+            if (attempts.getAndIncrement() == 0) {
+                return err503;
+            }
+            Thread.sleep(15L);
+            return ok;
+        });
 
         RelayForwardResult result = useCase.forward(PATH, BODY, auth);
 
         assertEquals(200, result.statusCode());
+        assertEquals("default", accountSelection.lastGroupCode);
+        assertEquals("gpt-4o", accountSelection.lastRequestedModel);
         verify(upstreamHttpPort, times(2)).send(any());
-        verify(userQuotaAccount, times(1)).debit(anyLong(), any());
+        verify(userQuotaAccount, times(1)).recordConsumption(anyLong(), any());
+        verify(tokenRepository, times(1)).recordSuccessfulUsage(eq(99L), eq(7L), anyLong(), anyLong());
         // 一条 Type=5 错误 Log（account1 失败）+ 一条 Type=2 消费 Log（account2 成功）。
         ArgumentCaptor<RelayLog> logs = ArgumentCaptor.forClass(RelayLog.class);
         verify(logRepo, times(2)).save(logs.capture());
         assertTrue(logs.getAllValues().stream().anyMatch(l -> l.type() == LogType.ERROR));
-        assertTrue(logs.getAllValues().stream().anyMatch(l -> l.type() == LogType.CONSUME));
+        RelayLog consume = logs.getAllValues().stream()
+                .filter(l -> l.type() == LogType.CONSUME)
+                .findFirst()
+                .orElseThrow();
+        assertTrue(consume.useTime() >= 10, "successful log must record end-to-end latency");
     }
 
     @Test
@@ -118,7 +138,8 @@ class RelayForwardUseCaseRetryTest {
         assertEquals(400, result.statusCode());
         // 不可重试：只调一次上游，不再换账号。
         verify(upstreamHttpPort, times(1)).send(any());
-        verify(userQuotaAccount, never()).debit(anyLong(), any());
+        verify(userQuotaAccount, never()).recordConsumption(anyLong(), any());
+        verify(tokenRepository, never()).recordSuccessfulUsage(anyLong(), anyLong(), anyLong(), anyLong());
         assertTrue(new String(result.body()).contains("upstream request rejected (400)"));
     }
 
@@ -148,7 +169,8 @@ class RelayForwardUseCaseRetryTest {
         // 重试耗尽态：返回最后一次上游错误（500），不抛异常。
         assertEquals(500, result.statusCode());
         verify(upstreamHttpPort, times(1)).send(any());
-        verify(userQuotaAccount, never()).debit(anyLong(), any());
+        verify(userQuotaAccount, never()).recordConsumption(anyLong(), any());
+        verify(tokenRepository, never()).recordSuccessfulUsage(anyLong(), anyLong(), anyLong(), anyLong());
     }
 
     @Test
@@ -163,13 +185,18 @@ class RelayForwardUseCaseRetryTest {
         private final java.util.List<SelectedAccount> pool = new java.util.ArrayList<>();
         final java.util.Set<Long> rateLimitedIds = new java.util.HashSet<>();
         final java.util.Set<Long> overloadedIds = new java.util.HashSet<>();
+        String lastGroupCode;
+        String lastRequestedModel;
 
         void add(SelectedAccount a) {
             pool.add(a);
         }
 
         @Override
-        public Optional<SelectedAccount> selectAccount(String group, String platform, java.util.Set<Long> excludeAccountIds) {
+        public Optional<SelectedAccount> selectAccount(String groupCode, String requestedModel, String platform,
+                                                       java.util.Set<Long> excludeAccountIds) {
+            lastGroupCode = groupCode;
+            lastRequestedModel = requestedModel;
             java.util.Set<Long> excluded = excludeAccountIds == null ? java.util.Set.of() : excludeAccountIds;
             return pool.stream().filter(a -> !excluded.contains(a.accountId())).findFirst();
         }

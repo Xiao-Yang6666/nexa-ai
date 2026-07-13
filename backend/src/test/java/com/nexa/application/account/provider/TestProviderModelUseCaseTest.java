@@ -205,6 +205,11 @@ class TestProviderModelUseCaseTest {
             }
 
             @Override
+            public List<Account> findSchedulableByGroupAndModel(String groupCode, String model, long now) {
+                return List.of();
+            }
+
+            @Override
             public List<Account> findSchedulableByModel(String model, long now) {
                 return List.of();
             }

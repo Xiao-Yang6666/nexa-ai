@@ -6,6 +6,7 @@ import com.nexa.domain.modelgroup.exception.ModelGroupCodeConflictException;
 import com.nexa.domain.modelgroup.exception.ModelGroupCodeNotFoundException;
 import com.nexa.domain.modelgroup.exception.ModelGroupNotFoundException;
 import com.nexa.domain.modelgroup.exception.ModelGroupPersistenceException;
+import com.nexa.domain.modelgroup.exception.ModelGroupInUseException;
 import com.nexa.interfaces.web.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -75,6 +76,13 @@ public class ModelGroupExceptionHandler {
      */
     @ExceptionHandler(ModelGroupCodeConflictException.class)
     public ResponseEntity<ApiResponse<Void>> handleConflict(ModelGroupCodeConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(e.getMessage()));
+    }
+
+    /** 价格组仍有供应账号绑定 → 409。 */
+    @ExceptionHandler(ModelGroupInUseException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInUse(ModelGroupInUseException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.error(e.getMessage()));
     }

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -34,9 +35,8 @@ import java.util.Optional;
  * 注解在 controller 方法上做就近、细粒度判定（见 interfaces 层注解 + 拦截器）。身份与授权分离，符合
  * 单一职责（backend-engineer §3.4）。</p>
  *
- * <p>错误处理：凭据存在但非法（验签失败/过期/声明坏）由 {@link TokenPrincipalResolver} 抛
- * {@link AuthenticationRequiredException}，本过滤器就地写 401 JSON（对齐 openapi {@code UnauthorizedError}），
- * <b>不</b>让损坏令牌继续穿过链路（安全默认，不吞错）。凭据缺失则保持匿名继续——是否拦截交由后续授权层。</p>
+ * <p>错误处理：显式 Bearer 凭据非法时就地返回 401；浏览器 session cookie 过期时清除旧 cookie 并按
+ * 匿名请求继续，让登录/注册等公开端点能够签发新会话，受保护端点仍由后续授权层返回 401。</p>
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -47,6 +47,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** 会话凭据 cookie 名（对齐 openapi securitySchemes 的 {@code name: session}）。 */
     private static final String SESSION_COOKIE = "session";
 
+    /** 这两个端点的 Bearer 凭据是 Nexa API Key，由控制器按 tokenReadAuth 解析，不是会话 JWT。 */
+    private static final Set<String> TOKEN_READ_PATHS = Set.of(
+            "/api/usage/token",
+            "/api/log/token");
+
     private final TokenPrincipalResolver principalResolver;
 
     /**
@@ -54,6 +59,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      */
     public JwtAuthenticationFilter(TokenPrincipalResolver principalResolver) {
         this.principalResolver = principalResolver;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return TOKEN_READ_PATHS.contains(request.getServletPath());
     }
 
     /**
@@ -65,7 +75,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String credential = extractCredential(request);
+        String bearerCredential = extractBearerCredential(request);
+        String credential = bearerCredential != null ? bearerCredential : extractSessionCredential(request);
 
         // 已有认证（如被其他机制设置）则不覆盖；仅在空位上尝试注入，避免重复解析。
         if (credential != null && SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -77,10 +88,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(token);
                 });
             } catch (AuthenticationRequiredException e) {
-                // 损坏/伪造令牌：清上下文并就地 401，不继续穿透链路。
                 SecurityContextHolder.clearContext();
-                writeUnauthorized(response, e.getMessage());
-                return;
+                if (bearerCredential != null) {
+                    // 显式 API 凭据非法：立即拒绝，不能静默降级成匿名。
+                    writeUnauthorized(response, e.getMessage());
+                    return;
+                }
+                // 浏览器旧会话失效：主动清 cookie，让公开登录端点能够覆盖签发新会话。
+                expireSessionCookie(response);
             }
         }
 
@@ -93,7 +108,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * @param request HTTP 请求
      * @return 凭据紧凑串；均无则 null
      */
-    private String extractCredential(HttpServletRequest request) {
+    private String extractBearerCredential(HttpServletRequest request) {
         String authz = request.getHeader("Authorization");
         if (authz != null && authz.startsWith(BEARER_PREFIX)) {
             String token = authz.substring(BEARER_PREFIX.length()).trim();
@@ -101,6 +116,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return token;
             }
         }
+        return null;
+    }
+
+    private String extractSessionCredential(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie c : cookies) {
@@ -110,6 +129,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         return null;
+    }
+
+    private void expireSessionCookie(HttpServletResponse response) {
+        response.addHeader("Set-Cookie",
+                SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
     }
 
     /**

@@ -2,6 +2,7 @@ package com.nexa.application.account.provider;
 
 import com.nexa.domain.account.provider.repository.AccountRepository;
 import com.nexa.domain.account.provider.vo.Pagination;
+import com.nexa.domain.account.provider.vo.AccountListFilter;
 import org.springframework.stereotype.Service;
 import com.nexa.application.account.provider.result.AccountPage;
 
@@ -28,8 +29,13 @@ public class ListAccountsUseCase {
      * @return 账号分页结果（items + total）
      */
     public AccountPage list(String platform, Pagination pagination) {
+        return list(AccountListFilter.byPlatform(platform), pagination);
+    }
+
+    /** 按平台、状态、价格组和名称/ID搜索分页列出账号。 */
+    public AccountPage list(AccountListFilter filter, Pagination pagination) {
         return new AccountPage(
-                accountRepository.findPage(platform, pagination),
-                accountRepository.count(platform));
+                accountRepository.findPage(filter, pagination),
+                accountRepository.count(filter));
     }
 }

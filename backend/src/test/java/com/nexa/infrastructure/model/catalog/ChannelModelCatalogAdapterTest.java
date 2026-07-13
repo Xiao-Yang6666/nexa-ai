@@ -93,6 +93,7 @@ class ChannelModelCatalogAdapterTest {
         @Override public List<Account> findByPlatform(String platform) { return List.of(); }
         @Override public List<Account> findSchedulable(long now) { return List.of(); }
         @Override public List<Account> findSchedulableByGroup(String group, long now) { return List.of(); }
+        @Override public List<Account> findSchedulableByGroupAndModel(String groupCode, String model, long now) { return List.of(); }
         @Override public List<Account> findSchedulableByModel(String model, long now) { return List.of(); }
         @Override public void deleteById(long id) { throw new UnsupportedOperationException(); }
     }

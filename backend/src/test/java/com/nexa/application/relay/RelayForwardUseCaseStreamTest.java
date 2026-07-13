@@ -9,6 +9,7 @@ import com.nexa.domain.relay.port.UpstreamRequest;
 import com.nexa.domain.relay.repository.RelayLogRepository;
 import com.nexa.domain.relay.repository.UserModelAliasRepository;
 import com.nexa.domain.relay.vo.LogType;
+import com.nexa.domain.token.repository.TokenRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -45,6 +46,7 @@ class RelayForwardUseCaseStreamTest {
     private UpstreamHttpPort upstreamHttpPort;
     private RelayLogRepository logRepo;
     private UserQuotaAccount userQuotaAccount;
+    private TokenRepository tokenRepository;
     private RelayForwardUseCase useCase;
     private RelayAuthContext auth;
 
@@ -56,18 +58,20 @@ class RelayForwardUseCaseStreamTest {
         KeyLimitGuard keyLimitGuard = mock(KeyLimitGuard.class);
         PublicModelRepository publicModelRepo = mock(PublicModelRepository.class);
         userQuotaAccount = mock(UserQuotaAccount.class);
+        tokenRepository = mock(TokenRepository.class);
 
         when(l1Repo.findTargetByAlias(any(), anyString())).thenReturn(Optional.empty());
         when(publicModelRepo.findByPublicName(anyString())).thenReturn(Optional.empty());
 
         useCase = new RelayForwardUseCase(l1Repo, logRepo, upstreamHttpPort,
                 new ObjectMapper(), keyLimitGuard, publicModelRepo, userQuotaAccount,
-                groupCode -> Optional.empty(),
+                groupCode -> Optional.of(java.math.BigDecimal.ONE),
                 (groupCode, userId, tokenId, model) -> true,
                 // 账号选择端口：返回一个 openai 账号（passthrough OpenAI→OpenAI）。
                 new com.nexa.domain.relay.port.AccountSelectionPort() {
                     @Override public Optional<com.nexa.domain.relay.port.SelectedAccount> selectAccount(
-                            String requestedModel, String platform, java.util.Set<Long> excludeAccountIds) {
+                            String groupCode, String requestedModel, String platform,
+                            java.util.Set<Long> excludeAccountIds) {
                         java.util.Set<Long> excluded = excludeAccountIds == null ? java.util.Set.of() : excludeAccountIds;
                         if (excluded.contains(1L)) {
                             return Optional.empty();
@@ -79,11 +83,12 @@ class RelayForwardUseCaseStreamTest {
                     @Override public void markRateLimited(long accountId, Long resetAt) { }
                     @Override public void markOverloaded(long accountId, Long until) { }
                 },
-                userId -> java.math.BigDecimal.ONE);
+                userId -> java.math.BigDecimal.ONE,
+                tokenRepository);
         // passthrough 流式累计 usage 依赖 ProtocolRegistry 命中 OpenAI 适配器。
         // 注册在 @PostConstruct registerSelf()，单元测试不走 Spring 容器须手动触发。
         new com.nexa.infrastructure.relay.protocol.OpenAiProtocolAdapter(new ObjectMapper()).registerSelf();
-        auth = new RelayAuthContext(7L, "alice", "default", null, null);
+        auth = new RelayAuthContext(7L, "alice", "default", 99L, "test-key");
     }
 
     @Test
@@ -100,6 +105,7 @@ class RelayForwardUseCaseStreamTest {
                     + "\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":6}}\n\n")
                     .getBytes(StandardCharsets.UTF_8));
             h.onChunk("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
+            Thread.sleep(15L);
             h.onComplete(200);
             return null;
         }).when(upstreamHttpPort).stream(any(), any());
@@ -121,8 +127,10 @@ class RelayForwardUseCaseStreamTest {
         assertEquals(4, log.promptTokens());
         assertEquals(6, log.completionTokens());
         assertTrue(log.isStream(), "consume log must be marked stream=true");
+        assertTrue(log.useTime() >= 10, "stream log must record end-to-end latency");
         // 结算扣减发生一次（quotaSell>0）。
-        verify(userQuotaAccount, times(1)).debit(anyLong(), any());
+        verify(userQuotaAccount, times(1)).recordConsumption(anyLong(), any());
+        verify(tokenRepository, times(1)).recordSuccessfulUsage(eq(99L), eq(7L), anyLong(), anyLong());
     }
 
     /**
@@ -182,6 +190,7 @@ class RelayForwardUseCaseStreamTest {
             h.onChunk(("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}],"
                     + "\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2}}\n\n")
                     .getBytes(StandardCharsets.UTF_8));
+            Thread.sleep(15L);
             throw new com.nexa.domain.relay.exception.UpstreamException(
                     502, "upstream stream dropped mid-flight");
         }).when(upstreamHttpPort).stream(any(), any());
@@ -203,6 +212,7 @@ class RelayForwardUseCaseStreamTest {
         assertTrue(consume.isStream(), "consume log must be marked stream=true even on mid-stream drop");
         assertEquals(5, consume.promptTokens());
         assertEquals(2, consume.completionTokens());
+        assertTrue(consume.useTime() >= 10, "partial stream log must record delivered latency");
     }
 }
 

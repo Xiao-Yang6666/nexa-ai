@@ -1,6 +1,7 @@
 package com.nexa.interfaces.api.modelgroup.dto;
 
 import com.nexa.domain.modelgroup.model.ModelGroup;
+import com.nexa.application.modelgroup.result.ModelGroupSummary;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -24,7 +25,8 @@ import java.util.List;
  */
 public record ModelGroupAdminVO(Long id, String name, String code, BigDecimal basePriceRatio,
                                   List<String> models, String accessPolicy, int status,
-                                  String description, Long createdTime, Long updatedTime) {
+                                  String description, long accountCount, long activeAccountCount,
+                                  Long createdTime, Long updatedTime) {
 
     /**
      * 由领域聚合投影为管理视图。
@@ -42,7 +44,19 @@ public record ModelGroupAdminVO(Long id, String name, String code, BigDecimal ba
                 g.accessPolicy().wireValue(),
                 g.status().code(),
                 g.description(),
+                0,
+                0,
                 g.createdTime(),
                 g.updatedTime());
+    }
+
+    /** 由带账号覆盖统计的列表投影组装管理视图。 */
+    public static ModelGroupAdminVO from(ModelGroupSummary summary) {
+        ModelGroup g = summary.group();
+        return new ModelGroupAdminVO(
+                g.id(), g.name(), g.code(), g.basePriceRatio().value(), g.models().values(),
+                g.accessPolicy().wireValue(), g.status().code(), g.description(),
+                summary.accountCount(), summary.activeAccountCount(),
+                g.createdTime(), g.updatedTime());
     }
 }

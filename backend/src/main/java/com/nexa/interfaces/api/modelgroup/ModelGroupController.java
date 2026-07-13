@@ -102,7 +102,7 @@ public class ModelGroupController {
     @GetMapping
     public ApiResponse<List<ModelGroupAdminVO>> list(
             @RequestParam(name = "access_policy", required = false) String accessPolicy) {
-        List<ModelGroupAdminVO> views = listUseCase.list(accessPolicy).stream()
+        List<ModelGroupAdminVO> views = listUseCase.listSummaries(accessPolicy).stream()
                 .map(ModelGroupAdminVO::from)
                 .toList();
         return ApiResponse.okData(views);

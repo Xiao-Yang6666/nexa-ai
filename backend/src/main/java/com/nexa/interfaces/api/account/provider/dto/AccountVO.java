@@ -25,7 +25,7 @@ import java.util.List;
  * @param overloadUntil      过载冷却截止 epoch 秒（可空）
  * @param expiresAt          过期时刻 epoch 秒（可空）
  * @param autoPauseOnExpired 过期自动暂停
- * @param rateMultiplier     账号级售价倍率
+ * @param costMultiplier     账号成本倍率
  * @param modelMapping       模型映射 JSON（可空）
  * @param weight             路由权重
  * @param tag                标签（可空）
@@ -53,7 +53,7 @@ public record AccountVO(
         @JsonProperty("overload_until") Long overloadUntil,
         @JsonProperty("expires_at") Long expiresAt,
         @JsonProperty("auto_pause_on_expired") boolean autoPauseOnExpired,
-        @JsonProperty("rate_multiplier") BigDecimal rateMultiplier,
+        @JsonProperty("cost_multiplier") BigDecimal costMultiplier,
         @JsonProperty("model_mapping") String modelMapping,
         @JsonProperty("weight") int weight,
         @JsonProperty("tag") String tag,
@@ -77,10 +77,18 @@ public record AccountVO(
         return new AccountVO(
                 a.id(), a.name(), a.platform(), a.type(), a.baseUrl(), a.concurrency(), a.priority(),
                 a.status().code(), a.rateLimitedAt(), a.rateLimitResetAt(), a.overloadUntil(),
-                a.expiresAt(), a.autoPauseOnExpired(), a.rateMultiplier(),
+                a.expiresAt(), a.autoPauseOnExpired(), a.costMultiplier(),
                 a.modelMapping(), a.weight(), a.tag(), a.autoBan(),
                 a.responseTime(), a.testTime(), a.balance(), a.usedQuota(), a.models(),
                 a.groups().stream().map(AccountGroupVO::from).toList(),
                 a.createdTime(), a.updatedTime());
+    }
+
+    /**
+     * 旧客户端兼容字段。新客户端应使用 {@code cost_multiplier}；两者值始终相同。
+     */
+    @JsonProperty("rate_multiplier")
+    public BigDecimal legacyRateMultiplier() {
+        return costMultiplier;
     }
 }

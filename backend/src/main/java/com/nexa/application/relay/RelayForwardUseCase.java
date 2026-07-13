@@ -38,6 +38,7 @@ import com.nexa.domain.relay.vo.ModelResolution;
 import com.nexa.domain.relay.vo.ProtocolFormat;
 import com.nexa.domain.relay.vo.RelayDispatch;
 import com.nexa.domain.relay.vo.RelayInfo;
+import com.nexa.domain.token.repository.TokenRepository;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -69,6 +70,7 @@ public class RelayForwardUseCase {
     private final ModelGroupAccessPort modelGroupAccessPort;
     private final AccountSelectionPort accountSelectionPort;
     private final com.nexa.domain.relay.port.UserDiscountPort userDiscountPort;
+    private final TokenRepository tokenRepository;
 
     public RelayForwardUseCase(UserModelAliasRepository l1Repo,
                                RelayLogRepository logRepo,
@@ -80,7 +82,8 @@ public class RelayForwardUseCase {
                                ModelGroupPricingPort modelGroupPricingPort,
                                ModelGroupAccessPort modelGroupAccessPort,
                                AccountSelectionPort accountSelectionPort,
-                               com.nexa.domain.relay.port.UserDiscountPort userDiscountPort) {
+                               com.nexa.domain.relay.port.UserDiscountPort userDiscountPort,
+                               TokenRepository tokenRepository) {
         this.l1Repo = l1Repo;
         this.logRepo = logRepo;
         this.upstreamHttpPort = upstreamHttpPort;
@@ -92,6 +95,7 @@ public class RelayForwardUseCase {
         this.modelGroupAccessPort = modelGroupAccessPort;
         this.accountSelectionPort = accountSelectionPort;
         this.userDiscountPort = userDiscountPort;
+        this.tokenRepository = tokenRepository;
     }
 
     /**
@@ -167,6 +171,7 @@ public class RelayForwardUseCase {
      * @return 转发结果（透传上游 status + headers + body）
      */
     public RelayForwardResult forward(String path, byte[] body, RelayAuthContext authContext) {
+        long startedAtNanos = System.nanoTime();
         // ① 协议识别（RL-2）。
         RelayDispatch dispatch = resolveDispatch(path);
         // ② 解析请求体取 model 名（C），执行两层映射 C→A→B（RL-7 第②步）。
@@ -196,18 +201,18 @@ public class RelayForwardUseCase {
         int retryCount = 0;
         int lastFailureStatus = 502;
         String lastFailureMaskedMessage = MaskSensitiveError.mask(lastFailureStatus, null);
-        SelectedAccount successAccount = null;  // 最终成功转发所用账号（循环外计费取其 rateMultiplier）
+        SelectedAccount successAccount = null;  // 最终成功转发所用账号（循环外计费取其 costMultiplier）
         String upstreamModel;             // B：真实上游名，选账号后由账号级 modelMapping 解析（每账号可不同）
         ProtocolFormat targetProto;
         boolean passthrough;
         UpstreamResponse upstreamResponse;
 
         while (true) {
-            // ④ 选账号（方案乙：按模型 A 反查 abilities + 排除已尝试账号，REQ-03 重载）。
-            //   售价分组与调度解耦：按平台名 A 选可服务该模型的可调度账号；首次选无候选 → 上抛 NoAvailableChannelException（503）。
+            // ④ 在调用方价格组内按模型 A 选账号，并排除已尝试账号（REQ-03 重载）。
+            //   首次选无候选 → 上抛 NoAvailableChannelException（503）。
             //   重试中无更多候选（triedAccountIds 非空后耗尽）→ 终止重试，返回上游最后一次错误。
             SelectedAccount account = accountSelectionPort
-                    .selectAccount(publicModel, null, triedAccountIds)
+                    .selectAccount(authContext.group(), publicModel, null, triedAccountIds)
                     .orElse(null);
             if (account == null) {
                 if (triedAccountIds.isEmpty()) {
@@ -224,10 +229,10 @@ public class RelayForwardUseCase {
 
             // ④'' 提取账号凭证中的 API key
             String upstreamKey = extractAccountKey(account.credentials());
-            String upstreamBaseUrl = account.baseUrl();
+            String upstreamBaseUrl = account.resolvedBaseUrl();
 
             // ⑤ RL-6 头尾决策 + 协议转换（REQ-04）：按选中账号平台目标协议构造出站 body。
-            targetProto = ChannelProtocolMapping.protocolOfPlatform(account.platform());
+            targetProto = ChannelProtocolMapping.protocolOfPlatform(account.platform(), inFmt);
             passthrough = inFmt == targetProto;
             byte[] upstreamBody = buildUpstreamBody(root, inFmt, targetProto, upstreamModel, passthrough);
             // RL-6 缺口补全：出站 path 随目标协议走（OpenAI→Claude 上游须改用 /v1/messages，否则 404）。
@@ -284,15 +289,16 @@ public class RelayForwardUseCase {
         BigDecimal groupRatio = resolveGroupRatio(authContext.group());
         BigDecimal userDiscount = resolveUserDiscount(authContext.userId());
         BillingResult billing = DualPriceBilling.compute(
-                usage, basePriceRatio, groupRatio, userDiscount, successAccount.rateMultiplier(), BigDecimal.ONE);
+                usage, basePriceRatio, groupRatio, userDiscount, successAccount.costMultiplier(), BigDecimal.ONE);
 
 
         // ⑦' 结算扣减（响应后一次性扣售价，最小闭环）。
         // TODO REQ-05 完整：补「选渠后预扣 + 响应后多退少补」分段结算（§6 第8-9/19步），本期仅响应后一次性扣 quota_sell。
-        settle(authContext.userId(), billing);
+        settle(authContext, billing);
 
         // ⑨ 落 Log（RL-7 第⑨步，Type=2 Consume）：含 C/A/B 三段 + 协议三字段（inFmt/targetProto/converted）+ account_id + 三金额。
-        recordAccountConsumeLog(dispatch, resolution, successAccount.accountId(), targetProto, authContext, usage, billing, false);
+        recordAccountConsumeLog(dispatch, resolution, upstreamModel, successAccount.accountId(),
+                targetProto, authContext, usage, billing, false, startedAtNanos);
 
         // 透传上游 status + headers + 回转后 body（非流式）。
         return new RelayForwardResult(
@@ -323,6 +329,7 @@ public class RelayForwardUseCase {
      * @param sink        客户输出流（SSE 写入目标，由控制器 StreamingResponseBody 提供）
      */
     public void forwardStream(String path, byte[] body, RelayAuthContext authContext, java.io.OutputStream sink) {
+        long startedAtNanos = System.nanoTime();
         RelayDispatch dispatch = resolveDispatch(path);
         JsonNode root = parseBody(body);
         String requestedModel = readModelName(root);
@@ -341,9 +348,9 @@ public class RelayForwardUseCase {
         int retryCount = 0;
 
         while (true) {
-            // 选账号（方案乙：按模型 A 反查）
+            // 在调用方价格组内按模型 A 选账号。
             SelectedAccount account = accountSelectionPort
-                    .selectAccount(publicModel, null, triedAccountIds)
+                    .selectAccount(authContext.group(), publicModel, null, triedAccountIds)
                     .orElse(null);
             if (account == null) {
                 if (triedAccountIds.isEmpty()) {
@@ -356,7 +363,7 @@ public class RelayForwardUseCase {
             // 账号级 A→B 映射
             String upstreamModel = account.applyModelMapping(publicModel);
 
-            ProtocolFormat targetProto = ChannelProtocolMapping.protocolOfPlatform(account.platform());
+            ProtocolFormat targetProto = ChannelProtocolMapping.protocolOfPlatform(account.platform(), inFmt);
             boolean passthrough = inFmt == targetProto;
             byte[] upstreamBody = buildUpstreamBody(root, inFmt, targetProto, upstreamModel, passthrough);
 
@@ -364,7 +371,7 @@ public class RelayForwardUseCase {
             // RL-6 缺口补全：出站 path 随目标协议走（流式同样适用）。
             String upstreamPath = RelayPathResolver.outboundPath(targetProto, path, passthrough);
             UpstreamRequest upstreamRequest = UpstreamRequest.of(
-                    "POST", account.baseUrl(), upstreamPath, upstreamKey, upstreamBody,
+                    "POST", account.resolvedBaseUrl(), upstreamPath, upstreamKey, upstreamBody,
                     java.util.Map.of("Content-Type", "application/json"));
 
             StreamConversionHandler handler = new StreamConversionHandler(
@@ -382,9 +389,9 @@ public class RelayForwardUseCase {
                 }
                 // 已向客户写出 chunk 后上游中断：按已累计 usage 落计费 Log。
                 if (handler.hasWritten()) {
-                    billAccountStreamConsume(dispatch, resolution, account.accountId(),
+                    billAccountStreamConsume(dispatch, resolution, upstreamModel, account.accountId(),
                             targetProto, authContext, handler.cumulativeUsage(),
-                            account.rateMultiplier());
+                            account.costMultiplier(), startedAtNanos);
                 }
                 return;
             }
@@ -407,9 +414,9 @@ public class RelayForwardUseCase {
             }
 
             // 成功：流已逐 chunk 写出，按累计 usage 走双价记账落 Log（REQ-05）。
-            billAccountStreamConsume(dispatch, resolution, account.accountId(),
+            billAccountStreamConsume(dispatch, resolution, upstreamModel, account.accountId(),
                     targetProto, authContext, handler.cumulativeUsage(),
-                    account.rateMultiplier());
+                    account.costMultiplier(), startedAtNanos);
             return;
         }
     }
@@ -418,16 +425,18 @@ public class RelayForwardUseCase {
      * 账号版流式调用结束的双价记账 + 结算 + 落消费 Log（REQ-05/REQ-08）。
      */
     private void billAccountStreamConsume(RelayDispatch dispatch, ModelResolution resolution,
-                                          long accountId, ProtocolFormat targetProto,
+                                          String upstreamModel, long accountId, ProtocolFormat targetProto,
                                           RelayAuthContext authContext,
-                                          UsageIR usage, BigDecimal rateMultiplier) {
+                                          UsageIR usage, BigDecimal costMultiplier,
+                                          long startedAtNanos) {
         BigDecimal basePriceRatio = resolveBasePriceRatio(resolution.resolvedPublic());
         BigDecimal groupRatio = resolveGroupRatio(authContext.group());
         BigDecimal userDiscount = resolveUserDiscount(authContext.userId());
         BillingResult billing = DualPriceBilling.compute(
-                usage, basePriceRatio, groupRatio, userDiscount, rateMultiplier, BigDecimal.ONE);
-        settle(authContext.userId(), billing);
-        recordAccountConsumeLog(dispatch, resolution, accountId, targetProto, authContext, usage, billing, true);
+                usage, basePriceRatio, groupRatio, userDiscount, costMultiplier, BigDecimal.ONE);
+        settle(authContext, billing);
+        recordAccountConsumeLog(dispatch, resolution, upstreamModel, accountId,
+                targetProto, authContext, usage, billing, true, startedAtNanos);
     }
 
     /**
@@ -497,6 +506,11 @@ public class RelayForwardUseCase {
         @Override
         public void onComplete(int statusCode) {
             // 流正常结束：usage 已在 onChunk 累计于 upstreamState。
+        }
+
+        @Override
+        public boolean isTerminal() {
+            return upstreamState.isMessageStopped();
         }
 
         @Override
@@ -684,7 +698,8 @@ public class RelayForwardUseCase {
         if (modelGroupPricingPort == null) {
             return BigDecimal.ONE;
         }
-        return modelGroupPricingPort.priceRatioOf(group).orElse(BigDecimal.ONE);
+        return modelGroupPricingPort.priceRatioOf(group)
+                .orElseThrow(() -> new ModelGroupAccessDeniedException(group));
     }
 
     /**
@@ -727,20 +742,24 @@ public class RelayForwardUseCase {
      * 「选渠后 PreConsume 预扣 + 响应后多退少补 SettleBilling」分段结算待后续接入（§6 第8-9/19步）。
      * 成本/利润不参与扣减（仅落 Log 经营分析），客户只被扣 quota_sell（售价）。</p>
      */
-    private void settle(long userId, BillingResult billing) {
-        if (billing.quotaSell() <= 0) {
-            return;
+    private void settle(RelayAuthContext authContext, BillingResult billing) {
+        long quotaSell = Math.max(0L, billing.quotaSell());
+        userQuotaAccount.recordConsumption(authContext.userId(), Quota.of(quotaSell));
+        if (authContext.tokenId() != null) {
+            tokenRepository.recordSuccessfulUsage(
+                    authContext.tokenId(), authContext.userId(), quotaSell,
+                    java.time.Instant.now().getEpochSecond());
         }
-        userQuotaAccount.debit(userId, Quota.of(billing.quotaSell()));
     }
 
     /**
      * 账号版消费 Log 落库（Type=2 Consume）：三段模型 + 协议三字段 + account_id + 三金额。
      */
     private void recordAccountConsumeLog(RelayDispatch dispatch, ModelResolution resolution,
-                                          long accountId, ProtocolFormat targetProto,
+                                          String upstreamModel, long accountId, ProtocolFormat targetProto,
                                           RelayAuthContext authContext, UsageIR usage,
-                                          BillingResult billing, boolean stream) {
+                                          BillingResult billing, boolean stream,
+                                          long startedAtNanos) {
         RelayInfo info = new RelayInfo();
         info.setStream(stream);
         info.setUserId(authContext.userId());
@@ -750,12 +769,13 @@ public class RelayForwardUseCase {
         info.setUsingGroup(authContext.group());
         info.setRequestedModel(resolution.requested());
         info.setResolvedPublicModel(resolution.resolvedPublic());
-        info.setUpstreamModelName(resolution.upstream());
+        info.setUpstreamModelName(upstreamModel);
         info.setInboundFormat(dispatch.format());
         info.setTargetProtocol(targetProto);
         info.computePassthrough();
         info.setChannelId(accountId); // 复用字段存储 accountId（语义为「上游接入提供者」）
         info.setChannelType(0); // TODO: 根据 platform 映射到 type
+        info.setUseTimeMs(elapsedMillis(startedAtNanos));
         if (info.ip() == null) {
             info.setIp("");
         }
@@ -768,11 +788,17 @@ public class RelayForwardUseCase {
         logRepo.save(log);
     }
 
+    private int elapsedMillis(long startedAtNanos) {
+        long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
+        long elapsedMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(elapsedNanos);
+        return (int) Math.min(Integer.MAX_VALUE, elapsedMillis);
+    }
+
     /**
      * 账号版错误 Log 落库（Type=5 Error）：脱敏 content + account_id/model/status_code。
      */
     private void recordAccountErrorLog(RelayDispatch dispatch, ModelResolution resolution,
-                                        long accountId, RelayAuthContext authContext,
+                                        String upstreamModel, long accountId, RelayAuthContext authContext,
                                         String maskedContent, int statusCode) {
         RelayInfo info = new RelayInfo();
         info.setUserId(authContext.userId());
@@ -782,7 +808,7 @@ public class RelayForwardUseCase {
         info.setUsingGroup(authContext.group());
         info.setRequestedModel(resolution.requested());
         info.setResolvedPublicModel(resolution.resolvedPublic());
-        info.setUpstreamModelName(resolution.upstream());
+        info.setUpstreamModelName(upstreamModel);
         info.setInboundFormat(dispatch.format());
         info.setChannelId(accountId); // 复用字段存储 accountId
         info.setChannelType(0);
@@ -808,7 +834,9 @@ public class RelayForwardUseCase {
         // re_ban：仅 AutoBan 标记的账号且命中禁用条件（401/403）才自动禁用（本期仅 Log，禁用逻辑后续接入 AccountRepository）。
         // TODO: 接入账号禁用的仓储方法 AccountRepository.save(a.disable())
         // re_log：脱敏后写 Log Type=5 Error（记 account_id/model/status_code）。
-        recordAccountErrorLog(dispatch, resolution, account.accountId(), authContext, masked, statusCode);
+        String upstreamModel = account.applyModelMapping(resolution.resolvedPublic());
+        recordAccountErrorLog(dispatch, resolution, upstreamModel, account.accountId(),
+                authContext, masked, statusCode);
         return masked;
     }
 

@@ -1,6 +1,7 @@
 package com.nexa.infrastructure.token.persistence.po;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
@@ -44,7 +45,7 @@ public class TokenPO {
     @TableField("created_time")
     private Long createdTime;
 
-    @TableField("accessed_time")
+    @TableField(value = "accessed_time", updateStrategy = FieldStrategy.NEVER)
     private Long accessedTime;
 
     @TableField("expired_time")
@@ -65,7 +66,7 @@ public class TokenPO {
     @TableField("allow_ips")
     private String allowIps;
 
-    @TableField("used_quota")
+    @TableField(value = "used_quota", updateStrategy = FieldStrategy.NEVER)
     private long usedQuota;
 
     @TableField("\"group\"")

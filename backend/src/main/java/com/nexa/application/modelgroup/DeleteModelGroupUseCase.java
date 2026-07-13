@@ -2,6 +2,8 @@ package com.nexa.application.modelgroup;
 
 import com.nexa.domain.modelgroup.exception.ModelGroupNotFoundException;
 import com.nexa.domain.modelgroup.repository.ModelGroupRepository;
+import com.nexa.application.modelgroup.port.AccountGroupUsagePort;
+import com.nexa.domain.modelgroup.exception.ModelGroupInUseException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,12 +19,15 @@ import java.time.Instant;
 public class DeleteModelGroupUseCase {
 
     private final ModelGroupRepository repository;
+    private final AccountGroupUsagePort accountGroupUsage;
 
     /**
      * @param repository 模型组仓储
      */
-    public DeleteModelGroupUseCase(ModelGroupRepository repository) {
+    public DeleteModelGroupUseCase(ModelGroupRepository repository,
+                                   AccountGroupUsagePort accountGroupUsage) {
         this.repository = repository;
+        this.accountGroupUsage = accountGroupUsage;
     }
 
     /**
@@ -33,6 +38,12 @@ public class DeleteModelGroupUseCase {
      */
     @Transactional
     public void delete(long id) {
+        var group = repository.findById(id)
+                .orElseThrow(() -> new ModelGroupNotFoundException(id));
+        var usage = accountGroupUsage.usageOf(group.code());
+        if (usage.totalAccountCount() > 0) {
+            throw new ModelGroupInUseException(group.code(), usage.totalAccountCount());
+        }
         boolean deleted = repository.softDelete(id, Instant.now().getEpochSecond());
         if (!deleted) {
             throw new ModelGroupNotFoundException(id);

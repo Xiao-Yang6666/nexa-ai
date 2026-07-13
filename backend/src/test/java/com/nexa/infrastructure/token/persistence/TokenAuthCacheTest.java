@@ -17,14 +17,19 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,6 +59,9 @@ class TokenAuthCacheTest {
 
     @MockBean
     private TokenMapper mapper;
+
+    @MockBean
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private TokenRepository repository;
@@ -91,6 +99,25 @@ class TokenAuthCacheTest {
 
         // evict 后回源：共查库两次（命中场景应只一次）。
         verify(mapper, times(2)).selectOne(any());
+    }
+
+    @Test
+    void successfulUsageAtomicallyUpdatesAndEvictsCachedToken() {
+        when(mapper.selectOne(any())).thenReturn(entity());
+        when(jdbcTemplate.query(anyString(),
+                org.mockito.ArgumentMatchers.<PreparedStatementSetter>any(),
+                org.mockito.ArgumentMatchers.<RowMapper<String>>any()))
+                .thenReturn(java.util.List.of(KEY));
+
+        repository.findByKey(KEY);
+        assertNotNull(cacheManager.getCache(AuthCacheConfig.API_KEY_AUTH_CACHE).get(KEY));
+
+        repository.recordSuccessfulUsage(1L, 42L, 7L, 123456L);
+
+        assertNull(cacheManager.getCache(AuthCacheConfig.API_KEY_AUTH_CACHE).get(KEY));
+        verify(jdbcTemplate).query(anyString(),
+                org.mockito.ArgumentMatchers.<PreparedStatementSetter>any(),
+                org.mockito.ArgumentMatchers.<RowMapper<String>>any());
     }
 
     private static TokenPO entity() {

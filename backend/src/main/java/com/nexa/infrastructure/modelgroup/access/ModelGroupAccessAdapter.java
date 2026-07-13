@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
  * 查模型组 + 查授权记录判定可访问性。私有组的访问授权（USER/TOKEN 两维）即 Phase1/用户视角授权写入的
  * {@code model_group_access} 记录。</p>
  *
- * <p>放行规则（与端口契约一致）：无对应存活组 / PUBLIC / AUTO_LEVEL → 放行；PRIVATE → 查 token 级或
- * user 级授权，命中才放行。AUTO_LEVEL 在闸门处放行（按等级的可见性收窄由解析用例
+ * <p>放行规则（与端口契约一致）：空白/不存在/禁用/空模型集组全部拒绝；PUBLIC / AUTO_LEVEL → 放行；
+ * PRIVATE → 查 token 级或 user 级授权，命中才放行。AUTO_LEVEL 在闸门处放行（按等级的可见性收窄由解析用例
  * {@code ResolveAccessibleModelGroupsUseCase} 负责，闸门不重复——避免在缺等级映射时误杀）。</p>
  */
 @Component
@@ -39,18 +39,15 @@ public class ModelGroupAccessAdapter implements ModelGroupAccessPort {
     @Override
     public boolean isAccessible(String groupCode, long userId, Long tokenId, String requestedModel) {
         if (groupCode == null || groupCode.isBlank()) {
-            // 无分组 code：不受模型组管控，放行（回落旧行为）。
-            return true;
+            return false;
         }
         ModelGroup group = modelGroupRepository.findByCode(groupCode.trim().toLowerCase()).orElse(null);
-        if (group == null) {
-            // 分组 code 无对应存活模型组：放行（该分组不被模型组体系管控）。
-            return true;
+        if (group == null || !group.isSelectable()) {
+            return false;
         }
         // 套餐制命脉：可用模型 = 分组勾选的 models。请求模型 A 不在该组列表 → 拒绝（不论公开/私有）。
-        // requestedModel 为空（未解析出模型，理论上不会到此）时不在此收窄，交由后续链路处理。
-        if (requestedModel != null && !requestedModel.isBlank()
-                && !group.models().contains(requestedModel)) {
+        if (requestedModel == null || requestedModel.isBlank()
+                || !group.models().contains(requestedModel)) {
             return false;
         }
         if (group.accessPolicy() != AccessPolicy.PRIVATE) {

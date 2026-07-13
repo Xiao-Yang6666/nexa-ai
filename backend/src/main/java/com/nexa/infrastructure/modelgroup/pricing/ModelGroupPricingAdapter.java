@@ -15,8 +15,8 @@ import java.util.Optional;
  * {@link ModelGroupRepository} 按分组 code 查模型组并返回其售价倍率（{@code ModelGroup.basePriceRatio}）。
  * 这样 relay 不编译期耦合 modelgroup 内部，模型组的查询/软删过滤等细节封装在本 BC。</p>
  *
- * <p>可用性判定：仅<b>启用</b>的模型组返回倍率（禁用组等价未配置，回落兜底）。空模型集组仍返回其倍率
- * （计费维度只关心倍率；模型可用性由选渠/模型解析链路另行判定，不在计费倍率口径内收窄）。
+ * <p>可用性判定：仅<b>启用且模型集非空</b>的模型组返回倍率。空模型集、禁用或不存在的组返回 empty，
+ * 由调用方 fail-closed，禁止回落 1.0 造成越权或错价。
  * code 空白 / 无匹配 / 已软删（仓储 {@code @SQLRestriction} 自动过滤）→ {@link Optional#empty()}。</p>
  */
 @Component
@@ -38,8 +38,7 @@ public class ModelGroupPricingAdapter implements ModelGroupPricingPort {
             return Optional.empty();
         }
         return modelGroupRepository.findByCode(groupCode.trim().toLowerCase())
-                // 仅启用组参与计费倍率；禁用组回落兜底（status().isEnabled()）。
-                .filter(g -> g.status().isEnabled())
+                .filter(ModelGroup::isSelectable)
                 .map(ModelGroup::basePriceRatio)
                 .map(r -> r.value());
     }

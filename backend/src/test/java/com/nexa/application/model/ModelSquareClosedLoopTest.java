@@ -7,6 +7,7 @@ import com.nexa.domain.model.exception.InvalidModelParameterException;
 import com.nexa.domain.model.model.PublicModel;
 import com.nexa.domain.model.repository.PublicModelRepository;
 import com.nexa.domain.model.vo.Pagination;
+import com.nexa.domain.modelgroup.repository.ModelGroupRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 「超管写 → 模型广场读」端到端闭环单测（纯内存桩仓储，不起 Spring/DB）。
@@ -45,7 +48,9 @@ class ModelSquareClosedLoopTest {
     @BeforeEach
     void setUp() {
         repo = new InMemoryPublicModelRepo();
-        admin = new ManagePublicModelUseCase(repo, new NoOpRefresh());
+        ModelGroupRepository modelGroups = mock(ModelGroupRepository.class);
+        when(modelGroups.findAll()).thenReturn(List.of());
+        admin = new ManagePublicModelUseCase(repo, modelGroups, new NoOpRefresh());
         // 用户分组查询：USER_ID 存在（返回任意分组），其余用户不存在。
         UserGroupQuery userGroupQuery = userId ->
                 userId == USER_ID ? Optional.of("free") : Optional.empty();

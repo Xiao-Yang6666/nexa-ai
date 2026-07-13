@@ -46,16 +46,16 @@ class ModelGroupAccessAdapterTest {
     }
 
     @Test
-    @DisplayName("无对应模型组的分组 → 放行")
-    void unknownGroupAllowed() {
-        assertTrue(adapter.isAccessible("default", USER, TOKEN, MODEL));
+    @DisplayName("无对应模型组的分组 → 拒绝")
+    void unknownGroupDenied() {
+        assertFalse(adapter.isAccessible("default", USER, TOKEN, MODEL));
     }
 
     @Test
-    @DisplayName("空白 code → 放行")
-    void blankAllowed() {
-        assertTrue(adapter.isAccessible("", USER, TOKEN, MODEL));
-        assertTrue(adapter.isAccessible(null, USER, TOKEN, MODEL));
+    @DisplayName("空白 code → 拒绝")
+    void blankDenied() {
+        assertFalse(adapter.isAccessible("", USER, TOKEN, MODEL));
+        assertFalse(adapter.isAccessible(null, USER, TOKEN, MODEL));
     }
 
     @Test
@@ -63,6 +63,13 @@ class ModelGroupAccessAdapterTest {
     void publicAllowed() {
         groups.put(1L, "free", AccessPolicy.PUBLIC);
         assertTrue(adapter.isAccessible("free", USER, TOKEN, MODEL));
+    }
+
+    @Test
+    @DisplayName("禁用组 → 拒绝")
+    void disabledGroupDenied() {
+        groups.put(1L, "frozen", AccessPolicy.PUBLIC, ModelGroupStatus.DISABLED);
+        assertFalse(adapter.isAccessible("frozen", USER, TOKEN, MODEL));
     }
 
     @Test
@@ -125,10 +132,14 @@ class ModelGroupAccessAdapterTest {
         private final Map<String, ModelGroup> byCode = new HashMap<>();
 
         void put(long id, String code, AccessPolicy policy) {
+            put(id, code, policy, ModelGroupStatus.ENABLED);
+        }
+
+        void put(long id, String code, AccessPolicy policy, ModelGroupStatus status) {
             byCode.put(code, ModelGroup.builder()
                     .id(id).name(code).code(code).basePriceRatio(BigDecimal.ONE)
                     .models(ModelNames.of(List.of("gpt-4o"))).accessPolicy(policy)
-                    .status(ModelGroupStatus.ENABLED).createdTime(1L).updatedTime(1L).build());
+                    .status(status).createdTime(1L).updatedTime(1L).build());
         }
 
         @Override public Optional<ModelGroup> findByCode(String code) {

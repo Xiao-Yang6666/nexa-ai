@@ -1,5 +1,7 @@
 package com.nexa.domain.account.provider.vo;
 
+import com.nexa.domain.account.provider.exception.InvalidAccountParameterException;
+
 /**
  * 账号-分组关联引用值对象（Account 聚合内的关联集合元素，对齐 account_groups 表）。
  *
@@ -13,6 +15,23 @@ package com.nexa.domain.account.provider.vo;
  */
 public record AccountGroupRef(String group, int priority) {
 
+    private static final String GROUP_CODE_PATTERN = "[a-z0-9_-]+";
+
+    public AccountGroupRef {
+        String normalized = group == null ? null : group.trim().toLowerCase();
+        if (normalized == null || normalized.isEmpty()) {
+            throw new InvalidAccountParameterException("account group code is required");
+        }
+        if (!normalized.matches(GROUP_CODE_PATTERN)) {
+            throw new InvalidAccountParameterException(
+                    "account group code must match [a-z0-9_-]: " + group);
+        }
+        if (priority < 0) {
+            throw new InvalidAccountParameterException("account group priority must be >= 0");
+        }
+        group = normalized;
+    }
+
     /** 组内默认优先级（对齐 account_groups.priority default 50）。 */
     public static final int DEFAULT_PRIORITY = 50;
 
@@ -24,7 +43,7 @@ public record AccountGroupRef(String group, int priority) {
      * @return 关联引用值对象
      */
     public static AccountGroupRef of(String group, Integer priority) {
-        int p = (priority == null || priority < 0) ? DEFAULT_PRIORITY : priority;
-        return new AccountGroupRef(group == null ? null : group.trim(), p);
+        int p = priority == null ? DEFAULT_PRIORITY : priority;
+        return new AccountGroupRef(group, p);
     }
 }

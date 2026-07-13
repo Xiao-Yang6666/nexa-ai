@@ -9,8 +9,13 @@ import com.nexa.domain.token.repository.TokenRepository;
 import com.nexa.domain.token.vo.Pagination;
 import com.nexa.infrastructure.token.config.AuthCacheConfig;
 import com.nexa.infrastructure.token.persistence.po.TokenPO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,11 +39,28 @@ import java.util.Optional;
 @Repository
 public class TokenRepositoryImpl implements TokenRepository {
 
-    private final TokenMapper mapper;
+    private static final Logger log = LoggerFactory.getLogger(TokenRepositoryImpl.class);
 
-    /** @param mapper 令牌 MyBatis-Plus Mapper（infra 内部依赖） */
-    public TokenRepositoryImpl(TokenMapper mapper) {
+    private static final String RECORD_USAGE_SQL = """
+            UPDATE tokens
+            SET used_quota = used_quota + ?,
+                remain_quota = CASE
+                    WHEN unlimited_quota THEN remain_quota
+                    ELSE GREATEST(remain_quota - ?, 0)
+                END,
+                accessed_time = GREATEST(COALESCE(accessed_time, 0), ?)
+            WHERE id = ? AND user_id = ?
+            RETURNING "key"
+            """;
+
+    private final TokenMapper mapper;
+    private final JdbcTemplate jdbcTemplate;
+    private final CacheManager cacheManager;
+
+    public TokenRepositoryImpl(TokenMapper mapper, JdbcTemplate jdbcTemplate, CacheManager cacheManager) {
         this.mapper = mapper;
+        this.jdbcTemplate = jdbcTemplate;
+        this.cacheManager = cacheManager;
     }
 
     /** {@inheritDoc} */
@@ -53,6 +75,50 @@ public class TokenRepositoryImpl implements TokenRepository {
             mapper.updateById(entity);
         }
         return entity.toDomain();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Token updateStatus(Token token) {
+        if (token.id() == null) {
+            throw new IllegalArgumentException("cannot update status of an unsaved token");
+        }
+        mapper.updateStatus(token.id(), token.status().code());
+        return findById(token.id()).orElse(token);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void recordSuccessfulUsage(long tokenId, long userId, long quotaSell, long accessedAt) {
+        if (tokenId <= 0 || userId <= 0 || quotaSell < 0 || accessedAt <= 0) {
+            throw new IllegalArgumentException("invalid token usage settlement parameters");
+        }
+        List<String> keys = jdbcTemplate.query(
+                RECORD_USAGE_SQL,
+                ps -> {
+                    ps.setLong(1, quotaSell);
+                    ps.setLong(2, quotaSell);
+                    ps.setLong(3, accessedAt);
+                    ps.setLong(4, tokenId);
+                    ps.setInt(5, toIntUserId(userId));
+                },
+                (rs, rowNum) -> rs.getString(1));
+        Cache cache = cacheManager.getCache(AuthCacheConfig.API_KEY_AUTH_CACHE);
+        if (cache == null) {
+            return;
+        }
+        for (String key : keys) {
+            if (key == null || key.isBlank()) {
+                continue;
+            }
+            try {
+                cache.evict(key);
+            } catch (RuntimeException e) {
+                // Programmatic eviction does not pass through CacheErrorHandler; usage settlement must still succeed.
+                log.warn("auth cache eviction failed after token usage settlement, cache={}: {}",
+                        AuthCacheConfig.API_KEY_AUTH_CACHE, e.toString());
+            }
+        }
     }
 
     /** {@inheritDoc} */

@@ -17,6 +17,10 @@ import java.util.List;
  */
 public interface TokenMapper extends BaseMapper<TokenPO> {
 
+    /** 仅更新状态，不覆盖并发计量列。 */
+    @Update("UPDATE tokens SET status = #{status} WHERE id = #{id} AND deleted_at IS NULL")
+    int updateStatus(@Param("id") long id, @Param("status") int status);
+
     /**
      * 软删除单个令牌（F-3007，写 deleted_at；仅当未删，幂等）。
      *

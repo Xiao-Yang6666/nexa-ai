@@ -4,6 +4,7 @@ import com.nexa.domain.relay.exception.UpstreamException;
 import com.nexa.domain.relay.port.UpstreamHttpPort;
 import com.nexa.domain.relay.port.UpstreamRequest;
 import com.nexa.domain.relay.port.UpstreamResponse;
+import com.nexa.infrastructure.http.UpstreamUrlResolver;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -12,6 +13,9 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -57,9 +61,9 @@ public class RestClientUpstreamHttpAdapter implements UpstreamHttpPort {
     /** {@inheritDoc} */
     @Override
     public UpstreamResponse send(UpstreamRequest request) {
-        String url = buildUrl(request.baseUrl(), request.path());
         HttpMethod method = HttpMethod.valueOf(request.method().toUpperCase());
         try {
+            String url = UpstreamUrlResolver.resolve(request.baseUrl(), request.path());
             RestClient.RequestBodySpec spec = restClient.method(method)
                     .uri(url);
 
@@ -101,9 +105,9 @@ public class RestClientUpstreamHttpAdapter implements UpstreamHttpPort {
     /** {@inheritDoc} */
     @Override
     public void stream(UpstreamRequest request, UpstreamStreamHandler handler) {
-        String url = buildUrl(request.baseUrl(), request.path());
         HttpMethod method = HttpMethod.valueOf(request.method().toUpperCase());
         try {
+            String url = UpstreamUrlResolver.resolve(request.baseUrl(), request.path());
             RestClient.RequestBodySpec spec = restClient.method(method).uri(url);
             for (Map.Entry<String, String> h : request.headers().entrySet()) {
                 spec = spec.header(h.getKey(), h.getValue());
@@ -148,57 +152,44 @@ public class RestClientUpstreamHttpAdapter implements UpstreamHttpPort {
      * <p>SSE 规范以空行分隔事件；按事件而非按字节回调可让上层 {@code parseStreamChunk} 拿到完整事件，
      * 避免半个 JSON 被切断。流末残留缓冲（无终止空行）作为最后一块回调。</p>
      */
-    private static void streamByEvent(java.io.InputStream in, UpstreamStreamHandler handler) throws java.io.IOException {
-        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-        byte[] chunk = new byte[8192];
-        int n;
-        while ((n = in.read(chunk)) != -1) {
-            for (int i = 0; i < n; i++) {
-                buf.write(chunk[i]);
+    static void streamByEvent(java.io.InputStream in, UpstreamStreamHandler handler) throws java.io.IOException {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            StringBuilder event = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isEmpty()) {
+                    if (dispatchEvent(event, handler)) {
+                        return;
+                    }
+                    continue;
+                }
+
+                event.append(line).append('\n');
+                // 部分 OpenAI 兼容服务在 [DONE] 后不发空行且不关连接。
+                if (isOpenAiDoneLine(line)) {
+                    event.append('\n');
+                    handler.onChunk(event.toString().getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
             }
-            // 检测事件边界 \n\n，命中即把累积块整体回调并清空缓冲。
-            byte[] cur = buf.toByteArray();
-            int boundary = lastDoubleNewline(cur);
-            if (boundary >= 0) {
-                byte[] event = java.util.Arrays.copyOfRange(cur, 0, boundary + 2);
-                handler.onChunk(event);
-                byte[] rest = java.util.Arrays.copyOfRange(cur, boundary + 2, cur.length);
-                buf.reset();
-                buf.write(rest);
-            }
-        }
-        if (buf.size() > 0) {
-            handler.onChunk(buf.toByteArray());
+            dispatchEvent(event, handler);
         }
     }
 
-    /** 返回缓冲中最后一个 {@code \n\n} 边界的起始下标（无则 -1）。 */
-    private static int lastDoubleNewline(byte[] data) {
-        for (int i = data.length - 2; i >= 0; i--) {
-            if (data[i] == '\n' && data[i + 1] == '\n') {
-                return i;
-            }
+    private static boolean dispatchEvent(StringBuilder event, UpstreamStreamHandler handler) {
+        if (event.length() == 0) {
+            return false;
         }
-        return -1;
+        event.append('\n');
+        handler.onChunk(event.toString().getBytes(StandardCharsets.UTF_8));
+        event.setLength(0);
+        return handler.isTerminal();
     }
 
-    /**
-     * 拼接最终 URL：{@code baseUrl + path}，容错首尾斜杠重复/缺失。
-     *
-     * @param baseUrl 上游基础地址（{@code Channel.BaseURL}）
-     * @param path    相对端点路径
-     * @return 拼接后的绝对 URL
-     */
-    private static String buildUrl(String baseUrl, String path) {
-        String b = baseUrl == null ? "" : baseUrl.trim();
-        String p = path == null ? "" : path.trim();
-        if (b.endsWith("/") && p.startsWith("/")) {
-            return b + p.substring(1);
-        }
-        if (!b.endsWith("/") && !p.startsWith("/") && !b.isEmpty() && !p.isEmpty()) {
-            return b + "/" + p;
-        }
-        return b + p;
+    private static boolean isOpenAiDoneLine(String line) {
+        String trimmed = line == null ? "" : line.trim();
+        return trimmed.startsWith("data:")
+                && "[DONE]".equals(trimmed.substring("data:".length()).trim());
     }
 
     /**

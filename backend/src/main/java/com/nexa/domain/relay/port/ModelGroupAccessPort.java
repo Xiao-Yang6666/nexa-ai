@@ -10,7 +10,7 @@ package com.nexa.domain.relay.port;
  *
  * <p>判定语义（{@link #isAccessible}）：
  * <ul>
- *   <li>分组 code 无对应存活模型组 → 放行（{@code true}，回落旧行为，分组不受模型组管控）；</li>
+ *   <li>分组 code 为空、无对应存活模型组、组已禁用或模型集为空 → 拒绝；</li>
  *   <li>命中存活模型组但<b>请求模型 A 不在该组 models 勾选列表</b> → 拒绝（套餐制命脉：可用模型 = 分组勾选模型）；</li>
  *   <li>命中模型组为 PUBLIC / AUTO_LEVEL 且模型在组内 → 放行；</li>
  *   <li>命中模型组为 PRIVATE 且模型在组内 → 仅当 token 级或 user 级有显式授权才放行，否则拒绝。</li>
@@ -26,7 +26,7 @@ public interface ModelGroupAccessPort {
      * @param userId         调用方用户 id（user 级授权维）
      * @param tokenId        调用 token id（token 级授权维；可空——token 未接线时按仅 user 维判定）
      * @param requestedModel 请求并解析出的平台模型名 A（套餐制：须在该组 models 勾选列表内）
-     * @return 有权使用返回 {@code true}；模型不在组内 / 私有组无授权返回 {@code false}
+     * @return 有权使用返回 {@code true}；分组不可用、模型不在组内或私有组无授权返回 {@code false}
      */
     boolean isAccessible(String groupCode, long userId, Long tokenId, String requestedModel);
 }

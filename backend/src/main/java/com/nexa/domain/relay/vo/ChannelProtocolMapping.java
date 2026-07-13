@@ -50,4 +50,24 @@ public final class ChannelProtocolMapping {
         }
         return ProtocolFormat.OPENAI;
     }
+
+    /**
+     * 结合入站端点判定目标协议。OpenAI 兼容账号对 Responses、Embeddings 等 OpenAI 原生专用端点
+     * 应保持入站格式和路径，只有 Claude 入站才需要转换为 Chat Completions。
+     */
+    public static ProtocolFormat protocolOfPlatform(String platform, ProtocolFormat inbound) {
+        ProtocolFormat platformProtocol = protocolOfPlatform(platform);
+        if (platformProtocol == ProtocolFormat.OPENAI && isOpenAiFamily(inbound)) {
+            return inbound;
+        }
+        return platformProtocol;
+    }
+
+    private static boolean isOpenAiFamily(ProtocolFormat format) {
+        return format == ProtocolFormat.OPENAI
+                || format == ProtocolFormat.OPENAI_RESPONSES
+                || format == ProtocolFormat.OPENAI_RESPONSES_COMPACTION
+                || format == ProtocolFormat.OPENAI_REALTIME
+                || format == ProtocolFormat.EMBEDDING;
+    }
 }

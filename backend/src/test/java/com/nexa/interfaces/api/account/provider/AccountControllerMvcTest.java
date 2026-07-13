@@ -114,6 +114,25 @@ class AccountControllerMvcTest {
         }
 
         @Override
+        public List<Account> findSchedulableByGroupAndModel(String groupCode, String model, long now) {
+            if (groupCode == null || groupCode.isBlank() || model == null || model.isBlank()) {
+                return List.of();
+            }
+            return store.values().stream()
+                    .filter(a -> a.isSchedulable(now))
+                    .filter(a -> a.supportsModel(model))
+                    .filter(a -> a.groups().stream().anyMatch(g -> groupCode.equals(g.group())))
+                    .sorted(java.util.Comparator.comparingInt((Account a) -> a.groups().stream()
+                                    .filter(g -> groupCode.equals(g.group()))
+                                    .mapToInt(com.nexa.domain.account.provider.vo.AccountGroupRef::priority)
+                                    .findFirst()
+                                    .orElse(Integer.MAX_VALUE))
+                            .thenComparingInt(Account::priority)
+                            .thenComparingLong(Account::id))
+                    .toList();
+        }
+
+        @Override
         public List<Account> findSchedulableByModel(String model, long now) {
             if (model == null || model.isBlank()) {
                 return List.of();
@@ -163,8 +182,8 @@ class AccountControllerMvcTest {
         AccountController controller = new AccountController(
                 new ListAccountsUseCase(repo),
                 new GetAccountUseCase(repo),
-                new CreateAccountUseCase(repo),
-                new UpdateAccountUseCase(repo),
+                new CreateAccountUseCase(repo, code -> true),
+                new UpdateAccountUseCase(repo, code -> true),
                 new DeleteAccountUseCase(repo),
                 new ToggleAccountUseCase(repo),
                 probeUseCase,
@@ -231,6 +250,36 @@ class AccountControllerMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id", is(1)))
                 .andExpect(jsonPath("$.data.name", is("a")));
+    }
+
+    @Test
+    @DisplayName("GET 列表在分页前按 status/group/search 服务端过滤")
+    void listFiltersByStatusGroupAndSearch() throws Exception {
+        mockMvc.perform(post("/api/admin/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"alpha\",\"platform\":\"openai\",\"type\":\"api_key\","
+                                + "\"groups\":[{\"group\":\"default\",\"priority\":10}]}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/admin/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"beta\",\"platform\":\"openai\",\"type\":\"api_key\","
+                                + "\"groups\":[{\"group\":\"premium\",\"priority\":20}]}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/admin/accounts/2/toggle?enable=false"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/admin/accounts?group=default"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total", is(1)))
+                .andExpect(jsonPath("$.data.items[0].name", is("alpha")));
+        mockMvc.perform(get("/api/admin/accounts?status=disabled"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total", is(1)))
+                .andExpect(jsonPath("$.data.items[0].name", is("beta")));
+        mockMvc.perform(get("/api/admin/accounts?search=alp"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total", is(1)))
+                .andExpect(jsonPath("$.data.items[0].name", is("alpha")));
     }
 
     @Test

@@ -42,7 +42,7 @@ class AccountTest {
         assertEquals(3, a.concurrency(), "concurrency 缺省 3");
         assertEquals(50, a.priority(), "priority 缺省 50");
         assertTrue(a.autoPauseOnExpired(), "autoPauseOnExpired 缺省 true");
-        assertEquals(0, BigDecimal.ONE.compareTo(a.rateMultiplier()), "rateMultiplier 缺省 1.0");
+        assertEquals(0, BigDecimal.ONE.compareTo(a.costMultiplier()), "costMultiplier 缺省 1.0");
         assertTrue(a.groups().isEmpty());
     }
 
@@ -62,15 +62,15 @@ class AccountTest {
         assertEquals(10, a.concurrency());
         assertEquals(80, a.priority());
         assertFalse(a.autoPauseOnExpired());
-        assertEquals(0, new BigDecimal("1.5").compareTo(a.rateMultiplier()));
+        assertEquals(0, new BigDecimal("1.5").compareTo(a.costMultiplier()));
     }
 
     @Test
-    @DisplayName("create：倍率 null/负 → 归一为 1.0")
-    void createNormalizesMultiplier() {
-        Account neg = Account.create("acc", "openai", "api_key", null, null, null, null, null, null,
-                new BigDecimal("-2"), null, null, null, null, null, null);
-        assertEquals(0, BigDecimal.ONE.compareTo(neg.rateMultiplier()), "负倍率归一 1.0");
+    @DisplayName("create：负成本倍率 → 明确拒绝")
+    void createRejectsNegativeCostMultiplier() {
+        assertThrows(InvalidAccountParameterException.class,
+                () -> Account.create("acc", "openai", "api_key", null, null, null, null,
+                        null, null, new BigDecimal("-2"), null, null, null, null, null, null));
     }
 
     @Test
@@ -124,7 +124,7 @@ class AccountTest {
         assertEquals(5, a.concurrency());
         assertEquals(70, a.priority());
         assertFalse(a.autoPauseOnExpired());
-        assertEquals(0, new BigDecimal("2.0").compareTo(a.rateMultiplier()), "倍率被更新");
+        assertEquals(0, new BigDecimal("2.0").compareTo(a.costMultiplier()), "倍率被更新");
     }
 
     @Test
