@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * features/modelgroup/components/ModelGroupsPage — 价格分组管理页（管理端）。
+ * features/modelgroup/components/ModelGroupsPage — 价格与供货组管理页（管理端）。
  *
- * 价格分组 = 独立售卖单元：配置「包含模型集 + 分组倍率 + 谁可以用（公开/指定用户/按等级）+ 启停」。
+ * 价格与供货组 = 独立售卖单元：配置「包含模型集 + 售价倍率 + 谁可以用 + 底层供应账号池 + 启停」。
  * 同一模型可加入多个分组、各组设不同倍率，形成价格档对比（经济/标准/旗舰）。售价 = 模型基准倍率 × 分组倍率。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '@/features/shell';
 import { Button } from '@/shared/ui';
 import {
@@ -51,6 +51,11 @@ export function ModelGroupsPage() {
   const [editId, setEditId] = useState<number | null>(null);
   const [draft, setDraft] = useState<DraftState>(EMPTY_DRAFT);
   const [formErr, setFormErr] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    drawerRef.current?.toggleAttribute('inert', !drawerOpen);
+  }, [drawerOpen]);
 
   const { data: rows = [], isLoading, isError, error } = useModelGroups(
     fPolicy === '' ? undefined : fPolicy,
@@ -124,7 +129,7 @@ export function ModelGroupsPage() {
   const submit = async () => {
     setFormErr(null);
     const ratioNum = Number(draft.ratio);
-    if (!draft.name.trim()) return setFormErr('请填写价格分组名称');
+    if (!draft.name.trim()) return setFormErr('请填写价格与供货组名称');
     if (mode === 'new' && !/^[a-z0-9_-]+$/.test(draft.code.trim().toLowerCase())) {
       return setFormErr('编码必须为 [a-z0-9_-]，且不可为空');
     }
@@ -166,7 +171,11 @@ export function ModelGroupsPage() {
   };
 
   const onDelete = (g: ModelGroupRowVM) => {
-    if (window.confirm(`确认删除价格分组「${g.name}」(${g.code})？`)) {
+    if (g.accountCount > 0) {
+      window.alert(`该组仍绑定 ${g.accountCount} 个供应账号，请先在供应账号页解除供货关系。`);
+      return;
+    }
+    if (window.confirm(`确认删除价格与供货组「${g.name}」(${g.code})？`)) {
       deleteMut.mutate(g.id);
     }
   };
@@ -176,13 +185,14 @@ export function ModelGroupsPage() {
   return (
     <AppShell
       activeId="model-groups"
-      title="价格分组"
-      crumb={['管理后台', '资源管理', '价格分组']}
-      actions={<Button onClick={openNew}>新建价格分组</Button>}
+      title="价格与供货组"
+      crumb={['管理后台', '资源管理', '价格与供货组']}
+      actions={<Button onClick={openNew}>新建价格与供货组</Button>}
     >
       <section className={`${styles.filterbar} nx-fade`}>
         <select
           className={styles.sel}
+          aria-label="按访问策略筛选"
           value={fPolicy}
           onChange={(e) => setFPolicy(e.target.value as '' | AccessPolicy)}
         >
@@ -207,9 +217,10 @@ export function ModelGroupsPage() {
               <tr>
                 <th>名称</th>
                 <th>编码</th>
-                <th>倍率</th>
+                <th>售价倍率</th>
                 <th>访问策略</th>
                 <th>模型数</th>
+                <th>供应账号</th>
                 <th>状态</th>
                 <th>更新时间</th>
                 <th>操作</th>
@@ -218,17 +229,17 @@ export function ModelGroupsPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className={styles.empty}>加载中…</td>
+                  <td colSpan={9} className={styles.empty}>加载中…</td>
                 </tr>
               ) : isError ? (
                 <tr>
-                  <td colSpan={8} className={styles.err}>
+                  <td colSpan={9} className={styles.err}>
                     加载失败：{error instanceof Error ? error.message : '请求出错'}
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className={styles.empty}>无匹配模型组</td>
+                  <td colSpan={9} className={styles.empty}>无匹配价格与供货组</td>
                 </tr>
               ) : (
                 filtered.map((g) => (
@@ -243,6 +254,9 @@ export function ModelGroupsPage() {
                       <span className={`badge ${policyBadge(g.policy)}`}>{g.policyLabel}</span>
                     </td>
                     <td className="mono-num">{g.modelCount}</td>
+                    <td className="mono-num">
+                      {g.activeAccountCount} / {g.accountCount}
+                    </td>
                     <td>
                       {g.enabled ? (
                         <span className="badge b-suc">启用</span>
@@ -253,9 +267,9 @@ export function ModelGroupsPage() {
                     <td className="mono-num muted">{g.updatedAt}</td>
                     <td>
                       <div className={styles.rowActs}>
-                        <a onClick={() => openEdit(g)}>编辑</a>
-                        <a onClick={() => onToggle(g)}>{g.enabled ? '禁用' : '启用'}</a>
-                        <a className={styles.danger} onClick={() => onDelete(g)}>删除</a>
+                        <button type="button" onClick={() => openEdit(g)}>编辑</button>
+                        <button type="button" onClick={() => onToggle(g)}>{g.enabled ? '禁用' : '启用'}</button>
+                        <button type="button" className={styles.danger} onClick={() => onDelete(g)}>删除</button>
                       </div>
                     </td>
                   </tr>
@@ -267,12 +281,16 @@ export function ModelGroupsPage() {
       </section>
 
       {drawerOpen && <div className={styles.drawerScrim} onClick={closeDrawer} />}
-      <aside className={`${styles.drawer} ${drawerOpen ? styles.drawerOn : ''}`} aria-label="价格分组编辑">
+      <aside
+        ref={drawerRef}
+        className={`${styles.drawer} ${drawerOpen ? styles.drawerOn : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="价格与供货组编辑"
+        aria-hidden={!drawerOpen}
+      >
         <div className={styles.drawerHead}>
-          <div>
-            <h2 className={styles.drawerTitle}>{mode === 'new' ? '新建价格分组' : '编辑价格分组'}</h2>
-            <div className={styles.drawerSub}>配置包含模型 · 倍率 · 谁可以用</div>
-          </div>
+          <h2 className={styles.drawerTitle}>{mode === 'new' ? '新建价格与供货组' : '编辑价格与供货组'}</h2>
           <button className={styles.drawerX} onClick={closeDrawer} aria-label="关闭">×</button>
         </div>
         <div className={styles.drawerBody}>
@@ -296,19 +314,19 @@ export function ModelGroupsPage() {
             />
           </div>
           <div>
-            <label className="field-label">分组倍率</label>
+            <label className="field-label">售价倍率</label>
             <input
               className="input mono-num"
               value={draft.ratio}
               onChange={(e) => setDraft({ ...draft, ratio: e.target.value })}
               placeholder="1.0"
             />
-            <div className="field-hint">售价 = 模型基准倍率 × 分组倍率 × tokens</div>
           </div>
           <div>
             <label className="field-label">谁可以用</label>
             <select
               className="input"
+              aria-label="访问策略"
               value={draft.policy}
               onChange={(e) => setDraft({ ...draft, policy: e.target.value as AccessPolicy })}
             >

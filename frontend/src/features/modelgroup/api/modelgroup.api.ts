@@ -14,6 +14,12 @@
  *   PUT    /api/admin/model_group/user/{userId}                            覆盖式设置某用户私有组
  */
 import { http } from '@/shared/api';
+import type {
+  ModelGroupAccessView as ContractModelGroupAccessView,
+  ModelGroupAdminView,
+  ModelGroupCreateRequest as ContractModelGroupCreateRequest,
+  ModelGroupUpdateRequest as ContractModelGroupUpdateRequest,
+} from '@/shared/api';
 
 /** 访问策略。 */
 export type AccessPolicy = 'PUBLIC' | 'PRIVATE' | 'AUTO_LEVEL';
@@ -21,48 +27,17 @@ export type AccessPolicy = 'PUBLIC' | 'PRIVATE' | 'AUTO_LEVEL';
 /** 授权主体类型。 */
 export type AccessSubjectType = 'USER' | 'TOKEN';
 
-/** 模型组管理视图（对齐 ModelGroupAdminView）。 */
-export interface ModelGroupView {
-  id: number;
-  name: string;
-  code: string;
-  base_price_ratio: number;
-  models: string[];
-  access_policy: AccessPolicy;
-  /** 1=启用 2=禁用 */
-  status: number;
-  description?: string;
-  created_time: number;
-  updated_time: number;
-}
+/** 模型组管理视图（由 OpenAPI 生成）。 */
+export type ModelGroupView = ModelGroupAdminView;
 
 /** 授权记录视图（对齐 ModelGroupAccessView）。 */
-export interface ModelGroupAccessView {
-  id: number;
-  model_group_id: number;
-  subject_type: AccessSubjectType;
-  subject_id: number;
-  created_time: number;
-}
+export type ModelGroupAccessView = ContractModelGroupAccessView;
 
 /** 创建请求。 */
-export interface ModelGroupCreateRequest {
-  name: string;
-  code: string;
-  base_price_ratio?: number;
-  models?: string[];
-  access_policy: AccessPolicy;
-  description?: string;
-}
+export type ModelGroupCreateRequest = ContractModelGroupCreateRequest;
 
 /** 更新请求（部分更新，非空才覆盖；code 不可改）。 */
-export interface ModelGroupUpdateRequest {
-  name?: string;
-  base_price_ratio?: number;
-  models?: string[];
-  access_policy?: AccessPolicy;
-  description?: string;
-}
+export type ModelGroupUpdateRequest = ContractModelGroupUpdateRequest;
 
 /** 模型组列表（可选按策略过滤）。 */
 export function getModelGroups(accessPolicy?: AccessPolicy): Promise<ModelGroupView[]> {
@@ -103,7 +78,7 @@ export function grantModelGroupAccess(
   subjectId: number,
 ): Promise<ModelGroupAccessView> {
   return http.post<ModelGroupAccessView>(`/api/admin/model_group/${id}/access`, {
-    json: { subjectType, subjectId },
+    json: { subject_type: subjectType, subject_id: subjectId },
   });
 }
 

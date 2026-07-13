@@ -20,7 +20,6 @@ const ICONS: Record<string, ReactNode> = {
   calendar: (<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 9h18" /><path d="M8 3v4" /><path d="M16 3v4" /></>),
   share: (<><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.2 11l7.6-4" /><path d="M8.2 13l7.6 4" /></>),
   settings: (<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>),
-  bell: (<><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7z" /><path d="M10.5 19a1.7 1.7 0 0 0 3 0" /></>),
   grid: (<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
   server: (<><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 7.5h.01" /><path d="M7 16.5h.01" /></>),
   users: (<><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><path d="M16 6.2a3 3 0 0 1 0 5.6" /><path d="M17.5 19a5.2 5.2 0 0 0-3-4.7" /></>),
@@ -125,10 +124,19 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
   const balanceUsd = quotaToUsd(self.data?.quota);
 
   // 单一数据源按角色过滤：去掉 minRole 高于本人的项，丢弃过滤后变空的分组。
-  const nav = NAV.map((grp) => ({
+  const visibleNav = NAV.map((grp) => ({
     ...grp,
     items: grp.items.filter((it) => currentRole >= it.minRole),
   })).filter((grp) => grp.items.length > 0);
+  const nav = currentRole >= ROLE.ADMIN
+    ? [
+        ...visibleNav.filter((grp) => grp.admin),
+        {
+          group: '个人控制台',
+          items: visibleNav.filter((grp) => !grp.admin).flatMap((grp) => grp.items),
+        },
+      ]
+    : visibleNav;
 
   // 顶栏 logo 落点：管理员回管理总览，普通用户回仪表盘。
   const homeHref = currentRole >= ROLE.ADMIN ? '/admin' : '/dashboard';
@@ -144,10 +152,6 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
           <span>Nexa·AI</span>
         </Link>
         <div className={styles.topRight}>
-          <button className={styles.iconBtn} aria-label="通知">
-            <Icon name="bell" />
-            <span className={styles.dotMark} />
-          </button>
           <div className={styles.userWrap} ref={userRef}>
             <button
               className={styles.user}
@@ -205,10 +209,12 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
 
       <aside ref={sideRef} onScroll={onSideScroll} className={`${styles.side} ${open ? styles.open : ''}`}>
         {nav.map((grp) => (
-          <div key={grp.group} className={`${styles.navGrp} ${grp.admin ? styles.navGrpAdmin : ''}`}>
+          <div
+            key={grp.group}
+            className={`${styles.navGrp} ${grp.admin ? styles.navGrpAdmin : ''} ${grp.group === '个人控制台' ? styles.navGrpPersonal : ''}`}
+          >
             <div className={styles.navHead}>
               {grp.group}
-              {grp.admin ? <span className={`badge b-info ${styles.navBadge}`}>管理</span> : null}
             </div>
             {grp.items.map((it) => {
               const isActive = it.id === activeId || pathname === it.href;

@@ -106,7 +106,7 @@
   overflow-x: auto;
 }
 .tableWrapWide table {
-  min-width: 1340px;
+  min-width: 860px;
 }
 .cellmono {
   font-family: var(--font-mono);
@@ -116,16 +116,34 @@
   gap: var(--space-3);
   white-space: nowrap;
 }
-.rowActs a {
+.rowActs button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
   font-size: var(--text-body-sm);
   color: var(--color-primary-500);
   cursor: pointer;
 }
-.rowActs a:hover {
+.rowActs button:hover {
   color: var(--color-primary-600);
 }
-.rowActs a.dang {
+.rowActs button:focus-visible {
+  outline: none;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
+}
+.rowActs button:disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}
+.rowActs button.dang:not(:disabled) {
   color: var(--color-danger);
+}
+.actionError {
+  margin: 0 0 var(--space-4);
+  color: var(--color-danger);
+  font-size: var(--text-body-sm);
 }
 .caps {
   display: flex;
@@ -155,8 +173,11 @@
   color: var(--color-text-muted);
 }
 .dispSub {
-  font-family: var(--font-base);
+  font-family: var(--font-sans);
   font-size: var(--text-overline);
+}
+.mobileSquareStatus {
+  display: none;
 }
 
 /* ── Modal（同步预览） ── */
@@ -543,7 +564,7 @@
 .secLabel {
   font-size: var(--text-overline);
   text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
+  letter-spacing: 0;
   color: var(--color-text-muted);
   font-weight: var(--fw-semibold);
   margin: 0 0 var(--space-3);
@@ -760,4 +781,45 @@
 }
 .groupOpt > span:nth-of-type(1) {
   flex: 1;
+}
+
+@media (max-width: 768px) {
+  .tableWrap {
+    position: relative;
+    overscroll-behavior-inline: contain;
+    scrollbar-gutter: stable;
+  }
+  .tableWrap th:last-child,
+  .tableWrap td:not([colspan]):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    width: 116px;
+    min-width: 116px;
+    background: var(--color-bg-elevated);
+    box-shadow:
+      -1px 0 0 var(--color-border),
+      -16px 0 22px -20px color-mix(in oklch, var(--color-text) 45%, transparent);
+  }
+  .tableWrap th:last-child {
+    z-index: 4;
+  }
+  .tableWrap tbody tr:nth-child(even) td:not([colspan]):last-child {
+    background: var(--color-bg-subtle);
+  }
+  .tableWrap tbody tr:hover td:not([colspan]):last-child {
+    background: var(--color-surface-sunken);
+  }
+  .tableWrapWide table {
+    min-width: 760px;
+  }
+  .tableWrap th:nth-child(3),
+  .tableWrap td:nth-child(3) {
+    display: none;
+  }
+  .mobileSquareStatus {
+    display: block;
+    margin-top: var(--space-1);
+    font-family: var(--font-sans);
+  }
 }

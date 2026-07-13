@@ -19,6 +19,7 @@ import {
   type AccountCreateRequest,
   type AccountUpdateRequest,
   type AccountListResponse,
+  type AccountListParams,
   type ProbeModelsRequest,
   type TestModelRequest,
 } from '../api/provider-account.api';
@@ -56,14 +57,14 @@ export interface AccountRowVM {
   exp: string;
   /** 过期自动暂停 */
   autoPause: boolean;
-  /** 账号级成本倍率（默认 1.0） */
-  rateMultiplier: number;
+  /** 账号成本倍率（默认 1.0；旧响应回退读取 rate_multiplier） */
+  costMultiplier: number;
+  /** 过期时间 epoch 秒；编辑覆盖式 PUT 时原样保留。 */
+  expiresAt?: number;
   /** 更新时间文案 */
   updatedAt: string;
-  /** 所属分组数 */
-  groupCount: number;
-  /** 所属分组名列表（用于分组列展示 + 分组筛选） */
-  groupNames: string[];
+  /** 可供货价格组及组内账号优先级。 */
+  supplyGroups: Array<{ code: string; priority: number }>;
 }
 
 function fmtTime(ts: number | undefined | null): string {
@@ -92,21 +93,19 @@ export function toAccountRowVM(view: AccountView): AccountRowVM {
     autoBan: view.auto_ban ?? false,
     exp: exp > 0 ? fmtTime(exp) : '永久',
     autoPause: view.auto_pause_on_expired ?? true,
-    rateMultiplier: view.rate_multiplier ?? 1,
+    costMultiplier: view.cost_multiplier ?? view.rate_multiplier ?? 1,
+    expiresAt: view.expires_at ?? undefined,
     updatedAt: fmtTime(view.updated_time),
-    groupCount: view.groups?.length ?? 0,
-    groupNames: (view.groups ?? []).map((g) => g.group).filter((g) => !!g),
+    supplyGroups: (view.groups ?? [])
+      .filter((g) => !!g.group)
+      .map((g) => ({ code: g.group, priority: g.priority ?? 50 })),
   };
 }
 
 /* ── React Query hooks ─────────────────────────────────────────────────── */
 
 /** 账号列表查询 hook。返回 { rows, total }。 */
-export function useAccounts(params: {
-  page?: number;
-  pageSize?: number;
-  platform?: string;
-} = {}) {
+export function useAccounts(params: AccountListParams = {}) {
   return useQuery({
     queryKey: ['provider-account', 'list', params],
     queryFn: () => getAccounts(params),
@@ -168,10 +167,10 @@ export function useTestModel() {
 }
 
 /**
- * 价格分组选项（账号编辑抽屉「所属分组」勾选源）。
+ * 可供货价格组选项（账号编辑抽屉勾选源）。
  *
- * 账号通过 group（=价格分组 code）供货：用户令牌 group → 选该 group 下的账号 → 用该组倍率定价。
- * 勾选已有价格分组即把账号 group 对齐到分组 code，避免手敲拼错供不上货。
+ * 账号通过 group（=价格组 code）供货：用户令牌 group → 选该 group 下的账号 → 用该组倍率定价。
+ * 勾选已有可供货价格组即把账号 group 对齐到分组 code，避免手敲拼错供不上货。
  */
 export function useAccountGroupOptions() {
   return useQuery({

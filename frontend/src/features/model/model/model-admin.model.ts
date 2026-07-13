@@ -14,14 +14,15 @@ import type {
   PublicModelUpdateRequest,
   VendorAdminView,
 } from '@/shared/api';
-import { getModelGroups, updateModelGroup } from '@/features/modelgroup/api/modelgroup.api';
+import { getModelGroups } from '@/features/modelgroup/api/modelgroup.api';
 import {
-  getPublicModels,
+  getAllPublicModels,
   createPublicModel,
   updatePublicModel,
   deletePublicModel,
-  getModelMetas,
-  getVendors,
+  shelvePublicModel,
+  getAllModelMetas,
+  getAllVendors,
 } from '../api/model-admin.api';
 
 /* ── 模型状态派生（底层元数据上架/下架/预发布）─────────────────────────── */
@@ -57,8 +58,8 @@ export function useVendors() {
   return useQuery({
     queryKey: ['model-admin', 'vendors'],
     queryFn: async () => {
-      const res = await getVendors(1, 200);
-      return (res.items ?? []).map(toVendorVM);
+      const vendors = await getAllVendors();
+      return vendors.map(toVendorVM);
     },
   });
 }
@@ -144,19 +145,19 @@ export function useUnifiedModels() {
   return useQuery({
     queryKey: ['model-admin', 'unified'],
     queryFn: async () => {
-      const [metasRes, vendorsRes, pmRes, groups] = await Promise.all([
-        getModelMetas(1, 200),
-        getVendors(1, 200),
-        getPublicModels(1, 200),
+      const [metas, vendors, publicModels, groups] = await Promise.all([
+        getAllModelMetas(),
+        getAllVendors(),
+        getAllPublicModels(),
         getModelGroups(),
       ]);
       const vendorName = new Map<number, string>();
-      (vendorsRes.items ?? []).forEach((v) => {
+      vendors.forEach((v) => {
         if (v.id != null) vendorName.set(v.id, v.name ?? `#${v.id}`);
       });
       // public_models 按 public_name（小写）索引，供 join。
       const pubByName = new Map<string, PublicModelAdminView>();
-      (pmRes.items ?? []).forEach((p) => {
+      publicModels.forEach((p) => {
         if (p.public_name) pubByName.set(p.public_name.toLowerCase(), p);
       });
       const groupsOf = (name: string) => {
@@ -165,7 +166,7 @@ export function useUnifiedModels() {
           .filter((g) => (g.models ?? []).some((m) => m.toLowerCase() === lower))
           .map((g) => ({ id: g.id, name: g.name, ratio: g.base_price_ratio }));
       };
-      return (metasRes.items ?? []).map((m): UnifiedModelVM => {
+      return metas.map((m): UnifiedModelVM => {
         const name = m.model_name ?? '';
         const pub = pubByName.get(name.toLowerCase());
         return {
@@ -205,31 +206,9 @@ export function useGroupOptions(modelName: string | null) {
   });
 }
 
-/**
- * 同步某模型在各价格分组的归属（覆盖式 diff）。
- * targetGroupIds = 该模型最终应属于的分组 id 集合；与各组当前 models[] diff 后增删。
- */
-async function syncModelGroups(modelName: string, targetGroupIds: number[]): Promise<void> {
-  const groups = await getModelGroups();
-  const lower = modelName.toLowerCase();
-  const target = new Set(targetGroupIds);
-  for (const g of groups) {
-    const models = g.models ?? [];
-    const has = models.some((m) => m.toLowerCase() === lower);
-    const should = target.has(g.id);
-    if (has === should) continue;
-    const next = should
-      ? [...models, modelName]
-      : models.filter((m) => m.toLowerCase() !== lower);
-    await updateModelGroup(g.id, { models: next });
-  }
-}
-
-/** 上架/管理模型的入参（统一编排：建/改 public_model + 同步分组归属）。 */
+/** 上架/管理模型的入参。 */
 export interface ShelveModelInput {
-  /** 已上架时的 public_model id（管理场景传，上架场景空） */
-  publicModelId?: number;
-  publicName: string;
+  modelName: string;
   displayName?: string;
   basePriceRatio: number;
   description?: string;
@@ -239,44 +218,35 @@ export interface ShelveModelInput {
 }
 
 /**
- * 上架/管理模型 mutation：
- * 1) 无 id → createPublicModel；有 id → updatePublicModel；
- * 2) syncModelGroups 覆盖式同步该模型在各组的归属。
- * 失败逐步抛出（公开模型已建但分组未全同步时，可重新「管理」补）。
+ * 上架/管理模型 mutation：后端在一个事务内保存商品并覆盖同步价格与供货组。
  */
 export function useShelveModel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: ShelveModelInput) => {
-      if (input.publicModelId == null) {
-        await createPublicModel({
-          public_name: input.publicName,
-          display_name: input.displayName,
-          base_price_ratio: input.basePriceRatio,
-          description: input.description,
-          enabled: input.enabled,
-        });
-      } else {
-        await updatePublicModel({
-          id: input.publicModelId,
-          base_price_ratio: input.basePriceRatio,
-          display_name: input.displayName,
-          description: input.description,
-          enabled: input.enabled,
-        });
-      }
-      await syncModelGroups(input.publicName, input.groupIds);
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['model-admin'] }),
+    mutationFn: (input: ShelveModelInput) => shelvePublicModel({
+      model_name: input.modelName,
+      display_name: input.displayName,
+      base_price_ratio: input.basePriceRatio,
+      description: input.description,
+      enabled: input.enabled,
+      group_ids: input.groupIds,
+    }),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['model-admin'] }),
+      qc.invalidateQueries({ queryKey: ['model_groups'] }),
+    ]),
   });
 }
 
-/** 下架模型 mutation（保留分组关联，仅 enabled=false，便于重新上架）。 */
+/** 下架模型 mutation。后端在同一事务内禁用商品并移除全部价格与供货组关联。 */
 export function useUnshelveModel() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (publicModelId: number) =>
       updatePublicModel({ id: publicModelId, enabled: false }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['model-admin'] }),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['model-admin'] }),
+      qc.invalidateQueries({ queryKey: ['model_groups'] }),
+    ]),
   });
 }

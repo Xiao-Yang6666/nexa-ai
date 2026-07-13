@@ -7,7 +7,8 @@
  * 管理端 CRUD + 启停 + 用户私有组覆盖式设置。
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getPublicModels } from '@/features/model/api/model-admin.api';
+import { getAllEnabledPublicModels } from '@/features/model/api/model-admin.api';
+import { selectEnabledPublicModelNames } from './candidate-models';
 import {
   getModelGroups,
   createModelGroup,
@@ -40,6 +41,8 @@ export interface ModelGroupRowVM {
   ratio: number;
   models: string[];
   modelCount: number;
+  accountCount: number;
+  activeAccountCount: number;
   policy: AccessPolicy;
   policyLabel: string;
   enabled: boolean;
@@ -62,10 +65,12 @@ export function toModelGroupRowVM(g: ModelGroupView): ModelGroupRowVM {
     ratio: g.base_price_ratio,
     models: g.models ?? [],
     modelCount: (g.models ?? []).length,
+    accountCount: g.account_count ?? 0,
+    activeAccountCount: g.active_account_count ?? 0,
     policy: g.access_policy,
     policyLabel: POLICY_LABEL[g.access_policy] ?? g.access_policy,
     enabled: g.status === MG_STATUS.ENABLED,
-    description: g.description,
+    description: g.description ?? undefined,
     updatedAt: fmtDate(g.updated_time),
   };
 }
@@ -82,18 +87,15 @@ export function useModelGroups(accessPolicy?: AccessPolicy) {
 /**
  * 候选模型名 hook（价格分组「包含模型」勾选列表的数据源）。
  *
- * 拉对外模型全集（public_models）的 public_name，供分组编辑抽屉勾选——替代手敲模型名 textarea，
- * 避免敲错/失联。一次取较大页（200）覆盖全量；按 public_name 升序稳定排序。
+ * 拉已上架对外模型（public_models）的 public_name，供分组编辑抽屉勾选——替代手敲模型名 textarea，
+ * 避免敲错/失联。通过共享分页排空函数拉完整集合，按 public_name 升序稳定排序。
  */
 export function useCandidateModels() {
   return useQuery({
     queryKey: ['model_groups', 'candidate-models'],
     queryFn: async () => {
-      const res = await getPublicModels(1, 200);
-      return (res.items ?? [])
-        .map((m) => m.public_name ?? '')
-        .filter((n): n is string => n.length > 0)
-        .sort((a, b) => a.localeCompare(b));
+      const models = await getAllEnabledPublicModels();
+      return selectEnabledPublicModelNames(models);
     },
     staleTime: 5 * 60 * 1000,
   });

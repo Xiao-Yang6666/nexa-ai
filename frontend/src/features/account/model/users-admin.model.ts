@@ -8,13 +8,16 @@
  * （零泄露铁律只约束 self-scope 客户视图；管理后台展示全链）。
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { UserAdminView, BalanceTransactionView } from '@/shared/api';
+import type { BalanceTransactionView } from '@/shared/api';
 import {
   listUsers,
+  updateAdminUser,
   creditUser,
   debitUser,
   getBalanceLogs,
   type UserListQuery,
+  type UserAdminAccountView,
+  type AdminUpdateUserRequest,
 } from '../api/account.api';
 
 /** quota（积分）→ USD 数值。new-api 惯例 $1 = 500000 quota。 */
@@ -55,6 +58,9 @@ export interface UserRowVM {
   requestCount: number;
   affCount: number;
   inviterId: number;
+  remark: string;
+  /** 用户售价折扣倍率（1=原价）。 */
+  discountRatio: number;
   /** 注册时间文案（YYYY-MM-DD），created_at 为秒级时间戳；为 0 时回退末次登录 */
   registered: string;
 }
@@ -67,7 +73,7 @@ function fmtDate(ts: number | undefined): string {
 }
 
 /** UserAdminView → 行视图模型。 */
-export function toUserRowVM(u: UserAdminView): UserRowVM {
+export function toUserRowVM(u: UserAdminAccountView): UserRowVM {
   // created_at 可能为 0（历史数据未回填），回退到 last_login_at 以避免显示 1970
   const regTs = u.created_at && u.created_at > 0 ? u.created_at : u.last_login_at;
   return {
@@ -83,6 +89,8 @@ export function toUserRowVM(u: UserAdminView): UserRowVM {
     requestCount: u.request_count ?? 0,
     affCount: u.aff_count ?? 0,
     inviterId: u.inviter_id ?? 0,
+    remark: u.remark ?? '',
+    discountRatio: u.discount_ratio ?? 1,
     registered: fmtDate(regTs),
   };
 }
@@ -143,5 +151,14 @@ export function useBalanceLogs(userId: number | null) {
     queryKey: ['account', 'balance-logs', userId],
     queryFn: () => getBalanceLogs(userId as number),
     enabled: userId != null && userId > 0,
+  });
+}
+
+/** 管理端部分更新用户资料与用户售价折扣倍率。 */
+export function useUpdateAdminUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: AdminUpdateUserRequest) => updateAdminUser(req),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['account', 'admin', 'users'] }),
   });
 }

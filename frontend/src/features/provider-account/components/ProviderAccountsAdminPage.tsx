@@ -14,8 +14,9 @@ import {
   useAccountGroupOptions,
   type AccountStatus,
   type AccountRowVM,
+  toAccountRowVM,
 } from '../model/provider-account.model';
-import { testModelStream } from '../api/provider-account.api';
+import { getAccount, testModelStream } from '../api/provider-account.api';
 import styles from './ProviderAccountsAdminPage.module.css';
 
 const ST_MAP: Record<AccountStatus, { cls: string; tone: string; lab: string }> = {
@@ -38,6 +39,8 @@ function StatusBadge({ st }: { st: AccountStatus }) {
 interface DrawerForm {
   name: string;
   platform: string;
+  /** 账号类型当前不在 UI 开放修改，但覆盖式 PUT 必须保留详情值。 */
+  type: string;
   credentials: string;
   baseUrl: string;
   concurrency: string;
@@ -46,17 +49,20 @@ interface DrawerForm {
   tag: string;
   models: string;
   modelMapping: string;
-  /** 账号级成本倍率文本（受控输入，保存时 parse；空=1.0） */
-  rateMultiplier: string;
+  /** 账号成本倍率文本（受控输入，保存时 parse；空=1.0） */
+  costMultiplier: string;
+  /** 过期时间当前不在 UI 开放修改，但覆盖式 PUT 必须保留详情值。 */
+  expiresAt?: number;
   autoBan: boolean;
   autoPause: boolean;
-  /** 所属价格分组的 code 集合（=供货 group，对齐价格分组 code） */
-  groups: string[];
+  /** 可供货价格组及组内账号优先级。 */
+  groups: Array<{ code: string; priority: string }>;
 }
 
 const INIT_FORM: DrawerForm = {
   name: '',
   platform: 'openai',
+  type: 'api_key',
   credentials: '',
   baseUrl: '',
   concurrency: '3',
@@ -65,7 +71,7 @@ const INIT_FORM: DrawerForm = {
   tag: '',
   models: '',
   modelMapping: '',
-  rateMultiplier: '1',
+  costMultiplier: '1',
   autoBan: false,
   autoPause: true,
   groups: [],
@@ -122,6 +128,14 @@ function serializeMapping(rows: MapRow[]): string {
   return Object.keys(obj).length === 0 ? '' : JSON.stringify(obj);
 }
 
+function parseIntegerField(value: string, label: string, minimum: number): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < minimum) {
+    throw new Error(`${label}必须是大于等于 ${minimum} 的整数`);
+  }
+  return parsed;
+}
+
 const PAGE_SIZE = 20;
 
 /**
@@ -145,8 +159,13 @@ export function ProviderAccountsAdminPage() {
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState<DrawerForm>(INIT_FORM);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const [openingEditId, setOpeningEditId] = useState<number | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
 
-  // 价格分组选项（账号「所属分组」勾选源）
+  // 可供货价格组选项（账号组勾选与列表筛选的共同数据源）
   const groupOptsQuery = useAccountGroupOptions();
 
   // 模型探测：候选列表 + 错误
@@ -175,36 +194,30 @@ export function ProviderAccountsAdminPage() {
     page,
     pageSize: PAGE_SIZE,
     platform: fPlatform || undefined,
+    status: fStatus || undefined,
+    search: fSearch.trim() || undefined,
+    group: fGroup || undefined,
   });
   const rows: AccountRowVM[] = useMemo(() => data?.rows ?? [], [data]);
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // 兼容尚未识别下推筛选参数的后端版本；后端支持后该过滤与服务端结果保持幂等。
+  const visibleRows = useMemo(() => rows.filter((row) => {
+    if (fStatus && row.st !== fStatus) return false;
+    if (fGroup && !row.supplyGroups.some((group) => group.code === fGroup)) return false;
+    if (fSearch) {
+      const query = fSearch.trim().toLowerCase();
+      if (!row.name.toLowerCase().includes(query) && !String(row.id).includes(query)) return false;
+    }
+    return true;
+  }), [rows, fStatus, fGroup, fSearch]);
 
   const createMutation = useCreateAccount();
   const updateMutation = useUpdateAccount();
   const deleteMutation = useDeleteAccount();
   const toggleMutation = useToggleAccount();
   const probeMutation = useProbeModels();
-
-  /* ── 客户端过滤（status/search/group 在当前页过滤；platform 已下推后端） ── */
-  const filtered = useMemo(() => {
-    return rows.filter((r) => {
-      if (fStatus && r.st !== fStatus) return false;
-      if (fGroup && !r.groupNames.includes(fGroup)) return false;
-      if (fSearch) {
-        const q = fSearch.toLowerCase();
-        if (!r.name.toLowerCase().includes(q) && !String(r.id).includes(q)) return false;
-      }
-      return true;
-    });
-  }, [rows, fStatus, fSearch, fGroup]);
-
-  /* ── 分组筛选选项：从当前页账号的分组名汇总去重 ── */
-  const groupOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of rows) for (const g of r.groupNames) set.add(g);
-    return Array.from(set).sort();
-  }, [rows]);
 
   // 卸载时中止进行中的流式测试请求（防泄漏）。
   useEffect(() => {
@@ -213,8 +226,19 @@ export function ProviderAccountsAdminPage() {
     };
   }, []);
 
+  useEffect(() => {
+    drawerRef.current?.toggleAttribute('inert', !drawerOpen);
+    if (!drawerOpen) return;
+    drawerCloseRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
+
   /* ── 抽屉 ── */
-  function openDrawer(mode: 'new' | 'edit', row?: AccountRowVM) {
+  function fillDrawer(mode: 'new' | 'edit', row?: AccountRowVM) {
     setDrawerMode(mode);
     setSaveErr(null);
     setProbeErr(null);
@@ -228,6 +252,7 @@ export function ProviderAccountsAdminPage() {
       setForm({
         name: row.name,
         platform: row.platform,
+        type: row.type,
         credentials: '',
         baseUrl: row.baseUrl || '',
         concurrency: String(row.concurrency),
@@ -236,10 +261,14 @@ export function ProviderAccountsAdminPage() {
         tag: row.tag || '',
         models: row.models || '',
         modelMapping: mm,
-        rateMultiplier: row.rateMultiplier != null ? String(row.rateMultiplier) : '1',
+        costMultiplier: String(row.costMultiplier),
+        expiresAt: row.expiresAt,
         autoBan: row.autoBan,
         autoPause: row.autoPause,
-        groups: [...row.groupNames],
+        groups: row.supplyGroups.map((g) => ({
+          code: g.code,
+          priority: String(g.priority),
+        })),
       });
     } else {
       setEditId(null);
@@ -248,6 +277,28 @@ export function ProviderAccountsAdminPage() {
       setForm(INIT_FORM);
     }
     setDrawerOpen(true);
+  }
+
+  function openNewDrawer() {
+    setLoadErr(null);
+    setActionErr(null);
+    fillDrawer('new');
+  }
+
+  /** 覆盖式 PUT 前先拉详情，避免用列表裁剪字段回写导致配置丢失。 */
+  async function openEditDrawer(row: AccountRowVM) {
+    if (openingEditId != null) return;
+    setLoadErr(null);
+    setActionErr(null);
+    setOpeningEditId(row.id);
+    try {
+      const detail = await getAccount(row.id);
+      fillDrawer('edit', toAccountRowVM(detail));
+    } catch (e) {
+      setLoadErr(e instanceof ApiError ? e.message : '账号详情加载失败，请稍后重试');
+    } finally {
+      setOpeningEditId(null);
+    }
   }
   function closeDrawer() {
     setDrawerOpen(false);
@@ -272,27 +323,54 @@ export function ProviderAccountsAdminPage() {
       setSaveErr('请填写 API Key');
       return;
     }
+    const modelIds = form.models.split(',').map((model) => model.trim()).filter(Boolean);
+    if (modelIds.length === 0) {
+      setSaveErr('至少选择一个可路由模型');
+      return;
+    }
+    if (form.groups.length === 0) {
+      setSaveErr('至少选择一个价格与供货组');
+      return;
+    }
     // API Key wrap 成 credentials JSON（后端聚合保留语义：空白=保留原值）。
     const credentials = apiKey ? JSON.stringify({ key: apiKey }) : undefined;
-    // 账号级成本倍率：空=默认 1.0；非负数才下发（非法/负值回落不传，后端按默认归一）。
-    const rmNum = form.rateMultiplier.trim() === '' ? undefined : Number(form.rateMultiplier);
-    const rate_multiplier =
-      rmNum != null && !Number.isNaN(rmNum) && rmNum >= 0 ? rmNum : undefined;
+    const costMultiplier = form.costMultiplier.trim() === '' ? 1 : Number(form.costMultiplier);
+    if (!Number.isFinite(costMultiplier) || costMultiplier < 0) {
+      setSaveErr('账号成本倍率必须是大于等于 0 的数字');
+      return;
+    }
+    let concurrency: number;
+    let priority: number;
+    let weight: number;
+    let groups: Array<{ group: string; priority: number }>;
+    try {
+      concurrency = parseIntegerField(form.concurrency, '并发度', 1);
+      priority = parseIntegerField(form.priority, '账号优先级', 0);
+      weight = parseIntegerField(form.weight, '权重', 0);
+      groups = form.groups.map((item) => ({
+        group: item.code,
+        priority: parseIntegerField(item.priority, `${item.code} 组内优先级`, 0),
+      }));
+    } catch (e) {
+      setSaveErr(e instanceof Error ? e.message : '路由参数格式不正确');
+      return;
+    }
     const base = {
       name,
       platform,
-      type: 'api_key', // 内部固定（OAuth 等扩展后再开放选择）
+      type: form.type,
       base_url: form.baseUrl.trim() || undefined,
-      concurrency: Number(form.concurrency) || undefined,
-      priority: Number(form.priority) || undefined,
+      concurrency,
+      priority,
+      expires_at: form.expiresAt,
       auto_pause_on_expired: form.autoPause,
       model_mapping: form.modelMapping.trim() || undefined,
-      weight: Number(form.weight) || undefined,
+      weight,
       tag: form.tag.trim() || undefined,
       auto_ban: form.autoBan,
       models: form.models.trim() || undefined,
-      rate_multiplier,
-      groups: form.groups.map((code) => ({ group: code })),
+      costMultiplier,
+      groups,
     };
     try {
       if (drawerMode === 'new') {
@@ -310,11 +388,26 @@ export function ProviderAccountsAdminPage() {
   }
 
   async function handleDelete(id: number) {
-    await deleteMutation.mutateAsync(id);
+    const row = rows.find((item) => item.id === id);
+    if (!window.confirm(`确认删除供应商账号「${row?.name ?? id}」？该账号将立即退出路由。`)) return;
+    setActionErr(null);
+    try {
+      await deleteMutation.mutateAsync(id);
+    } catch (e) {
+      setActionErr(e instanceof ApiError ? e.message : '删除失败，请稍后重试');
+    }
   }
 
   async function handleToggle(row: AccountRowVM) {
-    await toggleMutation.mutateAsync({ id: row.id, enable: row.st !== 'active' });
+    const enable = row.st !== 'active';
+    const consequence = enable ? '重新参与路由' : '立即退出路由';
+    if (!window.confirm(`确认${enable ? '启用' : '禁用'}账号「${row.name}」？账号将${consequence}。`)) return;
+    setActionErr(null);
+    try {
+      await toggleMutation.mutateAsync({ id: row.id, enable });
+    } catch (e) {
+      setActionErr(e instanceof ApiError ? e.message : `${enable ? '启用' : '禁用'}失败，请稍后重试`);
+    }
   }
 
   /* ── 模型测试：对某账号的指定模型发一次流式 chat 调用，逐字显示验证连通性 ── */
@@ -423,7 +516,7 @@ export function ProviderAccountsAdminPage() {
     setForm((f) => ({ ...f, models: probeResult.join(',') }));
   }
 
-  /* ── 模型重定向 A→B 可视化行编辑：每次变更即序列化回 form.modelMapping（单一真相源） ── */
+  /* ── 平台模型名到上游模型名的可视化映射 ── */
   function commitMapRows(next: MapRow[]) {
     setMapRows(next);
     setForm((f) => ({ ...f, modelMapping: serializeMapping(next) }));
@@ -437,7 +530,7 @@ export function ProviderAccountsAdminPage() {
   function removeMapRow(idx: number) {
     commitMapRows(mapRows.filter((_, i) => i !== idx));
   }
-  /** 从「支持模型 A」列表一键预填映射行（A=B 占位，运营再改 B），跳过已存在的 A。 */
+  /** 从可路由模型列表预填同名映射，跳过已存在的平台模型名。 */
   function prefillMapFromModels() {
     const existing = new Set(mapRows.map((r) => r.a.trim()));
     const aList = form.models
@@ -455,7 +548,7 @@ export function ProviderAccountsAdminPage() {
     setMappingRaw(false);
   }
 
-  const colSpan = 11;
+  const colSpan = 12;
   const saving = createMutation.isPending || updateMutation.isPending;
 
   return (
@@ -464,7 +557,7 @@ export function ProviderAccountsAdminPage() {
       title="供应商账号"
       crumb={['管理后台', '资源管理', '供应商账号']}
       actions={
-        <Button variant="primary" size="sm" onClick={() => openDrawer('new')}>
+        <Button variant="primary" size="sm" onClick={openNewDrawer}>
           新建账号
         </Button>
       }
@@ -473,6 +566,7 @@ export function ProviderAccountsAdminPage() {
       <section className={`${styles.filterbar} nx-fade`}>
         <select
           className={styles.sel}
+          aria-label="按供应商平台筛选"
           value={fPlatform}
           onChange={(e) => {
             setFPlatform(e.target.value);
@@ -488,8 +582,12 @@ export function ProviderAccountsAdminPage() {
         </select>
         <select
           className={styles.sel}
+          aria-label="按账号状态筛选"
           value={fStatus}
-          onChange={(e) => setFStatus(e.target.value)}
+          onChange={(e) => {
+            setFStatus(e.target.value);
+            setPage(1);
+          }}
         >
           <option value="">全部状态</option>
           <option value="active">启用</option>
@@ -498,13 +596,21 @@ export function ProviderAccountsAdminPage() {
         </select>
         <select
           className={styles.sel}
+          aria-label="按价格与供货组筛选"
           value={fGroup}
-          onChange={(e) => setFGroup(e.target.value)}
+          onChange={(e) => {
+            setFGroup(e.target.value);
+            setPage(1);
+          }}
+          disabled={groupOptsQuery.isLoading || groupOptsQuery.isError}
         >
-          <option value="">全部分组</option>
-          {groupOptions.map((g) => (
-            <option key={g} value={g}>
-              {g}
+          <option value="">
+            {groupOptsQuery.isError ? '价格组加载失败' : '全部可供货价格组'}
+          </option>
+          {groupOptsQuery.isError && fGroup && <option value={fGroup}>{fGroup}</option>}
+          {(groupOptsQuery.data ?? []).map((g) => (
+            <option key={g.code} value={g.code}>
+              {g.name} ({g.code})
             </option>
           ))}
         </select>
@@ -513,10 +619,16 @@ export function ProviderAccountsAdminPage() {
           type="search"
           placeholder="搜索账号名 / ID"
           value={fSearch}
-          onChange={(e) => setFSearch(e.target.value)}
+          onChange={(e) => {
+            setFSearch(e.target.value);
+            setPage(1);
+          }}
         />
         <span className={styles.grow} />
       </section>
+
+      {loadErr && <div className={styles.inlineError} role="alert">{loadErr}</div>}
+      {actionErr && <div className={styles.inlineError} role="alert">{actionErr}</div>}
 
       {/* 表格 */}
       <section className={`${styles.tableCard} nx-fade`}>
@@ -524,14 +636,15 @@ export function ProviderAccountsAdminPage() {
           <table>
             <thead>
               <tr>
-                <th className={`${styles.cellmono}`}>ID</th>
                 <th>账号名</th>
+                <th className={`${styles.cellmono}`}>ID</th>
                 <th>平台</th>
                 <th>状态</th>
                 <th>并发</th>
                 <th>优先级</th>
                 <th>权重</th>
-                <th>分组</th>
+                <th>可供货价格组</th>
+                <th>账号成本倍率</th>
                 <th>标签</th>
                 <th>过期</th>
                 <th>操作</th>
@@ -550,17 +663,17 @@ export function ProviderAccountsAdminPage() {
                     加载失败：{error instanceof ApiError ? error.message : '请稍后重试'}
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan={colSpan} className={styles.emptyCell}>
                     {total === 0 ? '暂无账号' : '无匹配账号'}
                   </td>
                 </tr>
               ) : (
-                filtered.map((r) => (
+                visibleRows.map((r) => (
                   <tr key={r.id}>
-                    <td className={`${styles.cellmono} muted`}>{r.id}</td>
                     <td>{r.name}</td>
+                    <td className={`${styles.cellmono} muted`}>{r.id}</td>
                     <td className="muted">{r.platform}</td>
                     <td>
                       <StatusBadge st={r.st} />
@@ -569,42 +682,53 @@ export function ProviderAccountsAdminPage() {
                     <td className={styles.cellmono}>{r.priority}</td>
                     <td className={styles.cellmono}>{r.weight || 0}</td>
                     <td>
-                      {r.groupNames.length === 0 ? (
+                      {r.supplyGroups.length === 0 ? (
                         <span className="muted">-</span>
                       ) : (
                         <span className={styles.groupChips}>
-                          {r.groupNames.slice(0, 2).map((g) => (
-                            <span key={g} className={styles.groupChip}>
-                              {g}
+                          {r.supplyGroups.slice(0, 2).map((g) => (
+                            <span key={g.code} className={styles.groupChip}>
+                              {g.code} · 优先级 {g.priority}
                             </span>
                           ))}
-                          {r.groupNames.length > 2 && (
-                            <span className={styles.groupMore}>+{r.groupNames.length - 2}</span>
+                          {r.supplyGroups.length > 2 && (
+                            <span className={styles.groupMore}>+{r.supplyGroups.length - 2}</span>
                           )}
                         </span>
                       )}
                     </td>
+                    <td className={styles.cellmono}>×{r.costMultiplier.toFixed(2)}</td>
                     <td className={`${styles.cellmono} muted`}>{r.tag || '-'}</td>
                     <td className={`${styles.cellmono} muted`}>{r.exp}</td>
                     <td>
                       <div className={styles.rowActs}>
-                        <a onClick={() => openDrawer('edit', r)}>编辑</a>
-                        <a onClick={() => openTest(r)}>测试</a>
-                        <a
+                        <button
+                          type="button"
+                          onClick={() => void openEditDrawer(r)}
+                          disabled={openingEditId != null}
+                        >
+                          {openingEditId === r.id ? '加载中…' : '编辑'}
+                        </button>
+                        <button type="button" onClick={() => openTest(r)}>测试</button>
+                        <button
+                          type="button"
+                          disabled={toggleMutation.isPending}
                           onClick={() => {
                             if (!toggleMutation.isPending) void handleToggle(r);
                           }}
                         >
                           {r.st === 'active' ? '禁用' : '启用'}
-                        </a>
-                        <a
+                        </button>
+                        <button
+                          type="button"
                           className={styles.dang}
+                          disabled={deleteMutation.isPending}
                           onClick={() => {
                             if (!deleteMutation.isPending) void handleDelete(r.id);
                           }}
                         >
                           删除
-                        </a>
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -641,12 +765,18 @@ export function ProviderAccountsAdminPage() {
 
       {/* 编辑抽屉 */}
       <aside
+        ref={drawerRef}
         className={`${styles.drawer}${drawerOpen ? ' ' + styles.on : ''}`}
-        aria-label="供应商账号编辑"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="provider-account-drawer-title"
+        aria-hidden={!drawerOpen}
       >
         <div className={styles.drawerHead}>
-          <h2 className={styles.drawerTitle}>{drawerMode === 'new' ? '新建账号' : '编辑账号'}</h2>
-          <button className={styles.drawerX} onClick={closeDrawer} aria-label="关闭">
+          <h2 id="provider-account-drawer-title" className={styles.drawerTitle}>
+            {drawerMode === 'new' ? '新建账号' : '编辑账号'}
+          </h2>
+          <button ref={drawerCloseRef} className={styles.drawerX} onClick={closeDrawer} aria-label="关闭">
             ×
           </button>
         </div>
@@ -671,6 +801,7 @@ export function ProviderAccountsAdminPage() {
             </label>
             <select
               className="input"
+              aria-label="供应商平台"
               value={form.platform}
               onChange={(e) => setForm((f) => ({ ...f, platform: e.target.value }))}
             >
@@ -680,7 +811,6 @@ export function ProviderAccountsAdminPage() {
                 </option>
               ))}
             </select>
-            <div className="field-hint">决定上游协议（Anthropic 走 Claude 协议，其余走 OpenAI 兼容协议）。</div>
           </div>
 
           {/* ── 连接配置 ── */}
@@ -706,80 +836,102 @@ export function ProviderAccountsAdminPage() {
             <label className="field-label">Base URL</label>
             <input
               className="input"
-              placeholder="留空使用平台默认地址，如 https://api.openai.com/v1"
+              placeholder="https://api.openai.com/v1"
               value={form.baseUrl}
               onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))}
             />
-            <div className="field-hint">自定义/代理上游时填写；留空则用平台默认地址。</div>
           </div>
 
           {/* ── 路由与调度 ── */}
           <div className={styles.sectionTitle}>路由与调度</div>
           <div className={styles.row2}>
             <div>
-              <label className="field-label">优先级</label>
+              <label className="field-label">账号优先级（越小越优先）</label>
               <input
                 className={`input ${styles.cellmono}`}
                 value={form.priority}
                 inputMode="numeric"
                 onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
               />
-              <div className="field-hint">数值越小越优先选用。</div>
             </div>
             <div>
-              <label className="field-label">权重</label>
+              <label className="field-label">同级权重</label>
               <input
                 className={`input ${styles.cellmono}`}
                 value={form.weight}
                 inputMode="numeric"
                 onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value }))}
               />
-              <div className="field-hint">同优先级内按权重加权随机。</div>
             </div>
           </div>
           <div>
             <label className="field-label">
-              所属价格分组 <span className="muted">（已选 {form.groups.length}）</span>
+              可供货价格组 <span className="muted">（已选 {form.groups.length}）</span>
             </label>
             {groupOptsQuery.isLoading ? (
-              <div className="field-hint">加载分组…</div>
+              <div className="field-hint">加载可供货价格组…</div>
+            ) : groupOptsQuery.isError ? (
+              <div className={styles.inlineError} role="alert">
+                可供货价格组加载失败，暂不能修改账号组配置。
+              </div>
             ) : (groupOptsQuery.data ?? []).length === 0 ? (
-              <div className="field-hint">暂无价格分组，请先到「价格分组」页创建。</div>
+              <div className="field-hint">暂无价格与供货组</div>
             ) : (
               <div className={styles.groupPicker}>
                 {(groupOptsQuery.data ?? []).map((g) => {
-                  const checked = form.groups.includes(g.code);
+                  const selectedGroup = form.groups.find((item) => item.code === g.code);
+                  const checked = selectedGroup != null;
                   return (
-                    <label key={g.code} className={`${styles.groupOpt}${checked ? ' ' + styles.groupOptOn : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => setForm((f) => ({
-                          ...f,
-                          groups: checked
-                            ? f.groups.filter((c) => c !== g.code)
-                            : [...f.groups, g.code],
-                        }))}
-                      />
-                      <span>{g.name}</span>
-                      <span className={`${styles.cellmono} muted`}>{g.code} ×{Number(g.ratio).toFixed(2)}</span>
-                    </label>
+                    <div key={g.code} className={`${styles.groupOpt}${checked ? ' ' + styles.groupOptOn : ''}`}>
+                      <label className={styles.groupOptCheck}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => setForm((f) => ({
+                            ...f,
+                            groups: checked
+                              ? f.groups.filter((item) => item.code !== g.code)
+                              : [...f.groups, { code: g.code, priority: '50' }],
+                          }))}
+                        />
+                        <span>{g.name}</span>
+                        <span className={`${styles.cellmono} muted`}>
+                          {g.code} ×{Number(g.ratio).toFixed(2)}
+                        </span>
+                      </label>
+                      {selectedGroup && (
+                        <label className={styles.groupPriority}>
+                          <span>组内优先级</span>
+                          <input
+                            className={`${styles.cellmono} ${styles.groupPriorityInput}`}
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={selectedGroup.priority}
+                            onChange={(e) => setForm((f) => ({
+                              ...f,
+                              groups: f.groups.map((item) =>
+                                item.code === g.code ? { ...item, priority: e.target.value } : item,
+                              ),
+                            }))}
+                          />
+                        </label>
+                      )}
+                    </div>
                   );
                 })}
               </div>
             )}
-            <div className="field-hint">账号按所属分组供货：用户用某分组的 key 调用时，从该分组下的账号选渠。</div>
           </div>
           <div className={styles.row2}>
             <div>
-              <label className="field-label">并发度</label>
+              <label className="field-label">并发上限</label>
               <input
                 className={`input ${styles.cellmono}`}
                 value={form.concurrency}
                 inputMode="numeric"
                 onChange={(e) => setForm((f) => ({ ...f, concurrency: e.target.value }))}
               />
-              <div className="field-hint">该账号最大并发请求数。</div>
             </div>
             <div>
               <label className="field-label">标签</label>
@@ -789,7 +941,6 @@ export function ProviderAccountsAdminPage() {
                 value={form.tag}
                 onChange={(e) => setForm((f) => ({ ...f, tag: e.target.value }))}
               />
-              <div className="field-hint">用于批量启停/操作。</div>
             </div>
           </div>
 
@@ -798,7 +949,7 @@ export function ProviderAccountsAdminPage() {
           <div>
             <div className={styles.modelsLabelRow}>
               <label className="field-label" style={{ margin: 0 }}>
-                支持的模型
+                可路由模型
               </label>
               <button
                 type="button"
@@ -815,9 +966,6 @@ export function ProviderAccountsAdminPage() {
               value={form.models}
               onChange={(e) => setForm((f) => ({ ...f, models: e.target.value }))}
             />
-            <div className="field-hint">
-              逗号分隔。可手动填写，或填好上方 API Key / Base URL 后点「获取模型列表」从上游拉取勾选。
-            </div>
             {probeErr && (
               <div className="field-hint" style={{ color: 'var(--color-danger)' }}>
                 {probeErr}
@@ -826,7 +974,7 @@ export function ProviderAccountsAdminPage() {
             {probeResult && probeResult.length > 0 && (
               <div className={styles.probeBox}>
                 <div className={styles.probeBoxHead}>
-                  <span>探测到 {probeResult.length} 个模型，点击勾选：</span>
+                  <span>探测到 {probeResult.length} 个模型</span>
                   <a onClick={selectAllProbed}>全选</a>
                 </div>
                 <div className={styles.probeChips}>
@@ -854,7 +1002,7 @@ export function ProviderAccountsAdminPage() {
           <div>
             <div className={styles.modelsLabelRow}>
               <label className="field-label" style={{ margin: 0 }}>
-                模型重定向 A→B（可选）
+                模型映射（可选）
               </label>
               {!mappingRaw && (
                 <button type="button" className={styles.probeBtn} onClick={prefillMapFromModels}>
@@ -888,9 +1036,9 @@ export function ProviderAccountsAdminPage() {
                 {mapRows.length > 0 && (
                   <div className={styles.mapTable}>
                     <div className={styles.mapHeadRow}>
-                      <span>对外模型名 (A)</span>
+                      <span>平台模型名</span>
                       <span />
-                      <span>上游真实名 (B)</span>
+                      <span>上游模型名</span>
                       <span />
                     </div>
                     {mapRows.map((r, idx) => (
@@ -923,9 +1071,6 @@ export function ProviderAccountsAdminPage() {
                 <button type="button" className={styles.mapAddBtn} onClick={addMapRow}>
                   ＋ 添加映射
                 </button>
-                <div className="field-hint">
-                  把对外模型名 (A) 重定向到上游真实模型名 (B)；未配置的模型保持原名转发。
-                </div>
               </>
             )}
           </div>
@@ -933,19 +1078,16 @@ export function ProviderAccountsAdminPage() {
           {/* ── 成本核算 ── */}
           <div className={styles.sectionTitle}>成本核算</div>
           <div>
-            <label className="field-label">成本倍率</label>
+            <label className="field-label">账号成本倍率</label>
             <input
               className={`input ${styles.cellmono}`}
               type="number"
               min="0"
               step="0.01"
               placeholder="1.0"
-              value={form.rateMultiplier}
-              onChange={(e) => setForm((f) => ({ ...f, rateMultiplier: e.target.value }))}
+              value={form.costMultiplier}
+              onChange={(e) => setForm((f) => ({ ...f, costMultiplier: e.target.value }))}
             />
-            <div className="field-hint">
-              该账号成本相对售价基准的倍率：成本 = 对外模型基准价 × 本倍率 × tokens。例如 0.5 表示成本为售价基准的一半（盈利），留空或 1 表示与基准持平。
-            </div>
           </div>
 
           {/* ── 高级选项 ── */}
@@ -1014,10 +1156,6 @@ export function ProviderAccountsAdminPage() {
               </button>
             </div>
             <div className={styles.modalBody}>
-              <div className="field-hint" style={{ marginBottom: 'var(--space-3)' }}>
-                用该账号已保存的凭证对指定模型发一次<b>流式聊天补全</b>，逐字显示上游回复，验证账号 +
-                模型能否跑通。
-              </div>
               <div>
                 <label className="field-label">
                   测试模型 <span className="field-req">*</span>
@@ -1039,7 +1177,6 @@ export function ProviderAccountsAdminPage() {
                       <option key={m} value={m} />
                     ))}
                 </datalist>
-                <div className="field-hint">可从「支持的模型」候选选择，或手动填写其它模型 ID。</div>
               </div>
               <div style={{ marginTop: 'var(--space-3)' }}>
                 <label className="field-label">提示词</label>

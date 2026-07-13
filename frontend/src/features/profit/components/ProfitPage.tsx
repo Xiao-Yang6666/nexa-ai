@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { AppShell } from '@/features/shell';
-import { Button } from '@/shared/ui';
 import { ApiError } from '@/shared/api';
 import {
   useProfitDashboard,
@@ -352,7 +351,6 @@ export function ProfitPage() {
       activeId="profit"
       title="利润分析"
       crumb={['管理后台', '运营', '利润分析']}
-      actions={<Button variant="sec" size="sm">导出报表</Button>}
     >
       {/* 时间范围切换 */}
       <section className={styles.rangeBar}>
@@ -363,7 +361,6 @@ export function ProfitPage() {
             </button>
           ))}
         </div>
-        <span className={styles.rangeNote}>数据来源：利润看板 /api/profit/dashboard + 按日配额 /api/data（售价 / 成本 / 利润）</span>
       </section>
 
       {/* 经营洞察提示条（由真实利润行派生） */}
@@ -404,7 +401,7 @@ export function ProfitPage() {
           <div className={styles.chartHead}>
             <div>
               <h3 className={styles.chartTitle}>营收趋势</h3>
-              <div className={styles.chartSub}>单位：$ · 按日聚合 · 来自 /api/data</div>
+              <div className={styles.chartSub}>单位：$ · 按日聚合</div>
             </div>
           </div>
           {isLoading ? <div className={styles.chartSub}>加载中…</div> : <RevCostTrend data={trend} />}
@@ -455,7 +452,7 @@ export function ProfitPage() {
         {isLoading ? (
           <div className={styles.chartSub} style={{ padding: 'var(--space-5)' }}>加载中…</div>
         ) : dim === 'model' ? (
-          <ProfitTable rows={modelRows} nameLabel="对外模型 A" diag={modelTip} />
+          <ProfitTable rows={modelRows} nameLabel="平台模型" diag={modelTip} />
         ) : dim === 'vendor' ? (
           <ProfitTable rows={channelRows} nameLabel="供应商 / 渠道" diag={vendorTip} />
         ) : (

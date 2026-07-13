@@ -190,7 +190,7 @@ export function AdminDashboardPage() {
           <div className={styles.chartHead}>
             <div>
               <h3 className={styles.chartTitle}>近 30 天请求量趋势</h3>
-              <div className={styles.chartSub}>按日聚合 · 来自 /api/data</div>
+              <div className={styles.chartSub}>按日聚合</div>
             </div>
           </div>
           {isLoading ? <div className={styles.chartEmpty}>加载中…</div> : <TrendChart data={trend} />}
@@ -220,7 +220,7 @@ export function AdminDashboardPage() {
           <div className={styles.chartHead}>
             <div>
               <h3 className={styles.chartTitle}>Top 渠道售出额排名</h3>
-              <div className={styles.chartSub}>区间 · 单位 USD · 来自利润看板</div>
+              <div className={styles.chartSub}>统计区间 · 单位 USD</div>
             </div>
           </div>
           {isLoading ? <div className={styles.chartEmpty}>加载中…</div> : <TopChannelBars data={topChannels} />}

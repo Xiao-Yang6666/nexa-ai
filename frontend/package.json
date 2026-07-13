@@ -6,8 +6,9 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start -p 3100",
+    "test": "tsc --target ES2021 --module commonjs --moduleResolution node --esModuleInterop --strict --skipLibCheck --outDir node_modules/.cache/nexa-tests test/candidate-models.test.ts src/features/modelgroup/model/candidate-models.ts && node node_modules/.cache/nexa-tests/test/candidate-models.test.js",
     "lint": "next lint",
-    "gen:api": "openapi-typescript ../../07_dev_contract/final/openapi.yaml -o src/shared/api/schema.ts"
+    "gen:api": "openapi-typescript ../docx/product-factory/07_dev_contract/final/openapi.yaml -o src/shared/api/schema.ts"
   },
   "dependencies": {
     "next": "14.2.5",

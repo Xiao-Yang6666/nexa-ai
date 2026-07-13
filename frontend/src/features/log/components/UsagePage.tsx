@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '@/features/shell';
 import { useSelfLogs, useSelfLogStat, type LogRowVM } from '../model/log.model';
 import type { LogSelfQuery } from '../api/log.api';
@@ -27,6 +27,25 @@ const TONE_BADGE: Record<string, string> = {
   manage: 'b-neutral',
   unknown: 'b-neutral',
 };
+
+const FILTER_PLACEHOLDER = '—';
+const FILTER_OPTION_COLLATOR = new Intl.Collator('en', {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+function collectFilterOptions(rows: LogRowVM[], selectValue: (row: LogRowVM) => string): string[] {
+  const values = new Set<string>();
+  rows.forEach((row) => {
+    const value = selectValue(row).trim();
+    if (value && value !== FILTER_PLACEHOLDER) values.add(value);
+  });
+  return Array.from(values).sort((a, b) => {
+    const naturalOrder = FILTER_OPTION_COLLATOR.compare(a, b);
+    if (naturalOrder !== 0) return naturalOrder;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
 
 /** 简单 chevron-down 排序图标占位（仅装饰）。 */
 function SortIcon() {
@@ -88,7 +107,7 @@ function LogRow({ row }: { row: LogRowVM }) {
         </td>
         <td className={`${styles.cellmono} muted`}>{row.useTime} ms</td>
         <td>
-          <span className={`badge ${row.ok ? 'b-suc' : 'b-dan'}`}>
+          <span className={`badge ${row.ok ? 'b-suc' : 'b-dan'} ${styles.statusBadge}`}>
             <span className="dot" style={{ background: `var(${row.ok ? '--color-success' : '--color-danger'})` }} />
             {row.ok ? '成功' : '失败'}
           </span>
@@ -183,16 +202,46 @@ export function UsagePage() {
   const [fStatus, setFStatus] = useState('');
   const [search, setSearch] = useState('');
 
+  const optionQuery = useMemo<LogSelfQuery>(
+    () => ({
+      type: 2,
+      page: 1,
+      page_size: 50,
+    }),
+    [],
+  );
+  const optionLogs = useSelfLogs(optionQuery);
+  const optionRows = optionLogs.data?.rows;
+  const modelOptions = useMemo(
+    () => collectFilterOptions(optionRows ?? [], (row) => row.requested),
+    [optionRows],
+  );
+  const groupOptions = useMemo(
+    () => collectFilterOptions(optionRows ?? [], (row) => row.group),
+    [optionRows],
+  );
+  const hasOptionData = optionRows !== undefined;
+  const selectedModel = !fModel || !hasOptionData || modelOptions.includes(fModel) ? fModel : '';
+  const selectedGroup = !fGroup || !hasOptionData || groupOptions.includes(fGroup) ? fGroup : '';
+
+  useEffect(() => {
+    if (hasOptionData && fModel && !modelOptions.includes(fModel)) setFModel('');
+  }, [fModel, hasOptionData, modelOptions]);
+
+  useEffect(() => {
+    if (hasOptionData && fGroup && !groupOptions.includes(fGroup)) setFGroup('');
+  }, [fGroup, groupOptions, hasOptionData]);
+
   // 服务端按 model/group 过滤；状态/关键词在客户端再筛（契约无对应 query）
   const query = useMemo<LogSelfQuery>(
     () => ({
       type: 2, // 仅消费类
-      model_name: fModel || undefined,
-      group: fGroup || undefined,
+      model_name: selectedModel || undefined,
+      group: selectedGroup || undefined,
       page: 1,
       page_size: 50,
     }),
-    [fModel, fGroup],
+    [selectedModel, selectedGroup],
   );
 
   const { data, isLoading, isError, refetch } = useSelfLogs(query);
@@ -223,8 +272,16 @@ export function UsagePage() {
     setSearch('');
   };
 
+  const refresh = () => {
+    if (selectedModel || selectedGroup) {
+      void Promise.all([refetch(), optionLogs.refetch()]);
+      return;
+    }
+    void refetch();
+  };
+
   const actions = (
-    <button className="btn btn-sec btn-sm" type="button" onClick={() => refetch()}>
+    <button className="btn btn-sec btn-sm" type="button" onClick={refresh}>
       刷新
     </button>
   );
@@ -247,33 +304,23 @@ export function UsagePage() {
         </div>
       </section>
 
-      {/* 本人范围说明条 */}
-      <section className={`${styles.scopeNote} nx-fade`}>
-        <svg viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="8" cy="8" r="6.5" />
-          <path d="M8 5.5v3" />
-          <path d="M8 11h.01" />
-        </svg>
-        <span className={styles.t}>
-          此页仅展示 <b>您本人</b> 的每一次调用明细，含您请求的模型、实际调用的公开模型、您的实付费用、Token、耗时与状态。
-        </span>
-      </section>
-
       {/* FilterBar：无「用户」筛选 */}
       <section className={`${styles.filterbar} nx-fade`}>
-        <select className={styles.sel} value={fModel} onChange={(e) => setFModel(e.target.value)} aria-label="模型筛选">
+        <select className={styles.sel} value={selectedModel} onChange={(e) => setFModel(e.target.value)} aria-label="模型筛选">
           <option value="">全部模型</option>
-          <option value="gpt-4o">gpt-4o</option>
-          <option value="gpt-4o-mini">gpt-4o-mini</option>
-          <option value="claude-3-5-sonnet">claude-3-5-sonnet</option>
-          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-          <option value="deepseek-v3">deepseek-v3</option>
+          {modelOptions.map((model) => (
+            <option key={model} value={model}>
+              {model}
+            </option>
+          ))}
         </select>
-        <select className={styles.sel} value={fGroup} onChange={(e) => setFGroup(e.target.value)} aria-label="分组筛选">
+        <select className={styles.sel} value={selectedGroup} onChange={(e) => setFGroup(e.target.value)} aria-label="分组筛选">
           <option value="">全部分组</option>
-          <option value="free">free</option>
-          <option value="vip">vip</option>
-          <option value="svip">svip</option>
+          {groupOptions.map((group) => (
+            <option key={group} value={group}>
+              {group}
+            </option>
+          ))}
         </select>
         <select className={styles.sel} value={fStatus} onChange={(e) => setFStatus(e.target.value)} aria-label="状态筛选">
           <option value="">全部状态</option>

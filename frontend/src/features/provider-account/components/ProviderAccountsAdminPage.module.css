@@ -31,6 +31,11 @@
 .grow {
   margin-left: auto;
 }
+.inlineError {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  color: var(--color-danger);
+  font-size: var(--text-body-sm);
+}
 
 /* ── BatchBar ── */
 .batchbar {
@@ -64,7 +69,7 @@
   overflow-x: auto;
 }
 .tableWrap table {
-  min-width: 920px;
+  min-width: 1080px;
 }
 .sortable {
   cursor: pointer;
@@ -83,15 +88,28 @@
   gap: var(--space-3);
   white-space: nowrap;
 }
-.rowActs a {
+.rowActs button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
   font-size: var(--text-body-sm);
   color: var(--color-primary-500);
   cursor: pointer;
 }
-.rowActs a:hover {
+.rowActs button:hover {
   color: var(--color-primary-600);
 }
-.rowActs a.dang {
+.rowActs button:focus-visible {
+  outline: none;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
+}
+.rowActs button:disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}
+.rowActs button.dang:not(:disabled) {
   color: var(--color-danger);
 }
 .dang {
@@ -492,9 +510,27 @@
   .srch {
     min-width: 140px;
   }
+  .row2 {
+    grid-template-columns: 1fr;
+  }
+  .mapRow {
+    grid-template-columns: minmax(0, 1fr) 28px;
+  }
+  .mapRow input:first-child {
+    grid-column: 1 / -1;
+  }
+  .mapRow input:nth-of-type(2) {
+    grid-column: 1;
+  }
+  .mapArrow {
+    display: none;
+  }
+  .mapDelBtn {
+    grid-column: 2;
+  }
 }
 
-/* ── 账号编辑：所属价格分组勾选 ── */
+/* ── 账号编辑：可供货价格组与组内优先级 ── */
 .groupPicker {
   margin-top: var(--space-2);
   border: 1px solid var(--color-border);
@@ -507,11 +543,10 @@
 }
 .groupOpt {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2);
   border-radius: var(--radius-sm);
-  cursor: pointer;
   font-size: var(--text-body-sm);
 }
 .groupOpt:hover {
@@ -520,9 +555,68 @@
 .groupOptOn {
   background: color-mix(in oklch, var(--color-success) 10%, transparent);
 }
-.groupOpt input {
+.groupOptCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  cursor: pointer;
+}
+.groupOptCheck input {
   flex: none;
 }
-.groupOpt > span:nth-of-type(1) {
+.groupOptCheck > span:nth-of-type(1) {
   flex: 1;
+}
+.groupPriority {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+.groupPriorityInput {
+  width: 76px;
+  height: 30px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  padding: 0 var(--space-2);
+}
+.groupPriorityInput:focus {
+  outline: none;
+  border-color: var(--color-primary-500);
+  box-shadow: var(--focus-ring);
+}
+
+@media (max-width: 768px) {
+  .tableWrap {
+    position: relative;
+    overscroll-behavior-inline: contain;
+    scrollbar-gutter: stable;
+  }
+  .tableWrap th:last-child,
+  .tableWrap td:not([colspan]):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    width: 170px;
+    min-width: 170px;
+    background: var(--color-bg-elevated);
+    box-shadow:
+      -1px 0 0 var(--color-border),
+      -16px 0 22px -20px color-mix(in oklch, var(--color-text) 45%, transparent);
+  }
+  .tableWrap th:last-child {
+    z-index: 4;
+  }
+  .tableWrap tbody tr:nth-child(even) td:not([colspan]):last-child {
+    background: var(--color-bg-subtle);
+  }
+  .tableWrap tbody tr:hover td:not([colspan]):last-child {
+    background: var(--color-surface-sunken);
+  }
 }

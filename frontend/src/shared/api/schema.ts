@@ -475,6 +475,11 @@ export interface paths {
                         quota?: number;
                         remark?: string;
                         status?: number;
+                        /**
+                         * Format: double
+                         * @description 用户售价折扣；0 表示免费，1 表示不打折
+                         */
+                        discount_ratio?: number;
                     };
                 };
             };
@@ -5733,27 +5738,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/channel/": {
+    "/api/admin/accounts": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * 渠道列表（分页）
-         * @description PRD CH-1。key 脱敏/不全量下发。
-         */
+        /** 供应账号列表 */
         get: {
             parameters: {
                 query?: {
-                    /** @description 页码 */
-                    p?: components["parameters"]["PageParam"];
-                    page_size?: components["parameters"]["PageSizeParam"];
+                    p?: number;
+                    page_size?: number;
+                    platform?: string;
+                    status?: "active" | "disabled" | "rate_limited";
                     group?: string;
-                    type?: number;
-                    tag?: string;
-                    status?: number;
+                    search?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5761,152 +5762,114 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 渠道列表（AdminView，key 脱敏） */
+                /** @description 分页结果；total 使用完整过滤条件 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: {
-                                items?: components["schemas"]["ChannelAdminView"][];
-                                total?: number;
-                            };
-                        };
+                        "application/json": components["schemas"]["ProviderAccountListResponse"];
                     };
                 };
-                401: components["responses"]["UnauthorizedError"];
                 403: components["responses"]["ForbiddenError"];
             };
         };
-        /**
-         * 编辑渠道
-         * @description 含 F-2020/F-2021/F-2022/F-2025。覆盖式。
-         */
+        put?: never;
+        /** 创建供应账号 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProviderAccountWriteRequest"];
+                };
+            };
+            responses: {
+                /** @description 创建后的脱敏账号视图 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderAccountResponse"];
+                    };
+                };
+                400: components["responses"]["BadRequestError"];
+                403: components["responses"]["ForbiddenError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** 供应账号详情 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 脱敏账号视图 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderAccountResponse"];
+                    };
+                };
+            };
+        };
+        /** 覆盖更新供应账号 */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: number;
+                };
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ChannelUpdateRequest"];
+                    "application/json": components["schemas"]["ProviderAccountWriteRequest"];
                 };
             };
             responses: {
-                /** @description 更新后渠道（AdminView） */
+                /** @description 更新后的脱敏账号视图 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: components["schemas"]["ChannelAdminView"];
-                        };
+                        "application/json": components["schemas"]["ProviderAccountResponse"];
                     };
                 };
                 400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
             };
         };
-        /**
-         * 创建渠道
-         * @description 含 F-2020 多Key / F-2021 模型映射 / F-2025 覆写 / F-2022 状态码映射。Status=1 默认启用。
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChannelCreateRequest"];
-                };
-            };
-            responses: {
-                /** @description 创建后渠道（AdminView） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: components["schemas"]["ChannelAdminView"];
-                        };
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 渠道搜索 */
-        get: {
-            parameters: {
-                query?: {
-                    keyword?: components["parameters"]["KeywordParam"];
-                    /** @description 页码 */
-                    p?: components["parameters"]["PageParam"];
-                    page_size?: components["parameters"]["PageSizeParam"];
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 搜索结果（AdminView，同列表） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: {
-                                items?: components["schemas"]["ChannelAdminView"][];
-                                total?: number;
-                            };
-                        };
-                    };
-                };
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** 删除渠道 */
+        /** 删除供应账号 */
         delete: {
             parameters: {
                 query?: never;
@@ -5927,7 +5890,6 @@ export interface paths {
                         "application/json": components["schemas"]["SuccessResponse"];
                     };
                 };
-                403: components["responses"]["ForbiddenError"];
             };
         };
         options?: never;
@@ -5935,7 +5897,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/channel/batch": {
+    "/api/admin/accounts/{id}/toggle": {
         parameters: {
             query?: never;
             header?: never;
@@ -5944,10 +5906,47 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * 批量操作渠道
-         * @description 幂等键 (ids, action)。
-         */
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 启用或禁用供应账号 */
+        patch: {
+            parameters: {
+                query?: {
+                    enable?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 更新后的账号视图 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProviderAccountResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/accounts/probe-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 使用表单连接信息探测上游模型 */
         post: {
             parameters: {
                 query?: never;
@@ -5957,24 +5956,20 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["BatchActionRequest"];
+                    "application/json": components["schemas"]["ProviderModelProbeRequest"];
                 };
             };
             responses: {
-                /** @description 受影响数量 */
+                /** @description 上游模型 ID 列表 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            /** @description 受影响 count */
-                            data?: number;
-                        };
+                        "application/json": components["schemas"]["ProviderModelListResponse"];
                     };
                 };
                 400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
             };
         };
         delete?: never;
@@ -5983,189 +5978,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/channel/test": {
+    "/api/admin/accounts/{id}/test-model": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 全量渠道测试 */
-        get: {
+        get?: never;
+        put?: never;
+        /** 测试已保存账号的模型连通性 */
+        post: {
             parameters: {
                 query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    id: number;
+                };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProviderModelTestRequest"];
+                };
+            };
             responses: {
-                /** @description 各渠道测试结果汇总（AdminView） */
+                /** @description 连通性测试结果 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: components["schemas"]["ChannelTestResult"][];
-                        };
+                        "application/json": components["schemas"]["ProviderModelTestResponse"];
                     };
                 };
-                403: components["responses"]["ForbiddenError"];
             };
         };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/channel/test/{id}": {
+    "/api/admin/accounts/{id}/test-model/stream": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * 单渠道连通性测试
-         * @description 七类异步渠道（MJ/Suno/Kling/Jimeng/DoubaoVideo/Vidu）不支持。写 test_time/response_time。
-         */
+        get?: never;
+        put?: never;
+        /** 流式测试已保存账号的模型连通性 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProviderModelTestRequest"];
+                };
+            };
+            responses: {
+                /** @description SSE 测试事件流 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model_group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 价格与供货组列表 */
         get: {
             parameters: {
                 query?: {
-                    model?: string;
+                    access_policy?: "PUBLIC" | "PRIVATE" | "AUTO_LEVEL";
                 };
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 测试结果（AdminView） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: components["schemas"]["ChannelTestResult"];
-                        };
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/update_balance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 全量余额更新 */
-        get: {
-            parameters: {
-                query?: never;
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description 批量刷新结果（AdminView） */
+                /** @description 价格组列表，含绑定账号统计 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SuccessResponse"];
+                        "application/json": components["schemas"]["ModelGroupListResponse"];
                     };
                 };
-                403: components["responses"]["ForbiddenError"];
             };
         };
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/update_balance/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 单渠道余额更新
-         * @description 写 balance。
-         */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 最新余额（AdminView，USD） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: {
-                                balance?: number;
-                            };
-                        };
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/tag/enable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 按 tag 批量启用渠道
-         * @description 该 tag 下渠道 Status=ChannelStatusEnabled(1)。幂等键 tag。
-         */
+        /** 创建价格与供货组 */
         post: {
             parameters: {
                 query?: never;
@@ -6175,21 +6103,20 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ChannelTagRequest"];
+                    "application/json": components["schemas"]["ModelGroupCreateRequest"];
                 };
             };
             responses: {
-                /** @description 启用成功 */
+                /** @description 创建后的价格组 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SuccessResponse"];
+                        "application/json": components["schemas"]["ModelGroupResponse"];
                     };
                 };
                 400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
             };
         };
         delete?: never;
@@ -6198,109 +6125,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/channel/tag/disable": {
+    "/api/admin/model_group/{id}": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: number;
+            };
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        /**
-         * 按 tag 批量禁用渠道
-         * @description 该 tag 下渠道 Status=ChannelStatusManuallyDisabled(2)（手动禁用，不自动恢复）。幂等键 tag。
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChannelTagRequest"];
-                };
-            };
-            responses: {
-                /** @description 禁用成功 */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SuccessResponse"];
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/fetch_models/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 上游模型探测（fetch）
-         * @description 预览，不改 Models。
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 上游模型名列表（AdminView） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: string[];
-                        };
-                    };
-                };
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/{id}/upstream/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 探测结果应用到渠道
-         * @description 覆盖式应用，更新渠道 models。
-         */
-        post: {
+        /** 更新价格与供货组 */
+        put: {
             parameters: {
                 query?: never;
                 header?: never;
@@ -6311,322 +6147,25 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ChannelUpstreamApplyRequest"];
+                    "application/json": components["schemas"]["ModelGroupUpdateRequest"];
                 };
             };
             responses: {
-                /** @description 更新后渠道（AdminView） */
+                /** @description 更新后的价格组 */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: components["schemas"]["ChannelAdminView"];
-                        };
+                        "application/json": components["schemas"]["ModelGroupResponse"];
                     };
                 };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/{id}/ollama/pull": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ollama 模型拉取
-         * @description 仅 Ollama 类型渠道适用。幂等键 (channel_id, model, action)。
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChannelOllamaRequest"];
-                };
-            };
-            responses: {
-                /** @description 拉取成功 */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SuccessResponse"];
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/{id}/ollama/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ollama 模型删除
-         * @description 仅 Ollama 类型渠道适用。幂等键 (channel_id, model, action)。
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChannelOllamaRequest"];
-                };
-            };
-            responses: {
-                /** @description 删除成功 */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SuccessResponse"];
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/{id}/ollama/version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Ollama 版本查询 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Ollama 版本（AdminView） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: {
-                                version?: string;
-                            };
-                        };
-                    };
-                };
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 按对外模型 A / 真实模型 B 查供应渠道池（管理端）
-         * @description PRD CH-6。响应为 ChannelPoolMemberAdminView（含 upstream_model=B + channel 维），
-         *     仅 AdminAuth/RootAuth；客户绝不可见。同一 A→B 池成员必须同品质（红线 ADR-BILL-05）。
-         *
-         */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description 对外名 A */
-                    public_name?: string;
-                    /** @description 真实模型 B（客户不可见） */
-                    upstream_model?: string;
-                    group?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 渠道池成员列表（AdminView，含 B） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: {
-                                items?: components["schemas"]["ChannelPoolMember"][];
-                            };
-                        };
-                    };
-                };
-                401: components["responses"]["UnauthorizedError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel_model_costs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 成本倍率列表（管理端）
-         * @description PRD CH-7。响应为 ChannelModelCostAdminView（含 cost_ratio + upstream_model=B），
-         *     仅 AdminAuth/RootAuth；客户无任何读路径。
-         *
-         */
-        get: {
-            parameters: {
-                query?: {
-                    channel_id?: number;
-                    /** @description 真实模型 B（客户不可见） */
-                    upstream_model?: string;
-                    /** @description 页码 */
-                    p?: components["parameters"]["PageParam"];
-                    page_size?: components["parameters"]["PageSizeParam"];
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 成本倍率列表（AdminView，含 cost/B） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: {
-                                items?: components["schemas"]["ChannelModelCostAdminView"][];
-                                total?: number;
-                            };
-                        };
-                    };
-                };
-                401: components["responses"]["UnauthorizedError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        put?: never;
-        /**
-         * 创建/更新成本倍率（超管手填）
-         * @description 同 (channel_id, upstream_model) 已有行则更新，无则 Insert（uniqueIndex uk_channel_model）。
-         *     写时刷内存缓存 [channelId][upstreamModel]→CostRatio。
-         *
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ChannelModelCostWriteRequest"];
-                };
-            };
-            responses: {
-                /** @description 落库后成本行（AdminView，含 cost/B） */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiResponse"] & {
-                            data?: components["schemas"]["ChannelModelCostAdminView"];
-                        };
-                    };
-                };
-                400: components["responses"]["BadRequestError"];
-                403: components["responses"]["ForbiddenError"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel_model_costs/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
         post?: never;
         /**
-         * 删除成本倍率
-         * @description 删后该渠道×B 成本视为缺失记 0+告警。
+         * 删除价格与供货组
+         * @description 仍绑定供应账号时返回 409
          */
         delete: {
             parameters: {
@@ -6648,9 +6187,265 @@ export interface paths {
                         "application/json": components["schemas"]["SuccessResponse"];
                     };
                 };
-                403: components["responses"]["ForbiddenError"];
+                /** @description 价格组仍被供应账号使用 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model_group/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 启用或禁用价格与供货组 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ModelGroupStatusRequest"];
+                };
+            };
+            responses: {
+                /** @description 更新后的价格组 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModelGroupResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/model_group/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** 价格组授权清单 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 授权记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModelGroupAccessListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 授权用户或令牌访问价格组 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ModelGroupAccessRequest"];
+                };
+            };
+            responses: {
+                /** @description 新授权记录 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModelGroupAccessResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model_group/access/{accessId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 撤销价格组授权 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    accessId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 撤销成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SuccessResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/model_group/user/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        /** 查询用户已授权的私有价格组 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 用户授权价格组 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModelGroupListResponse"];
+                    };
+                };
+            };
+        };
+        /** 覆盖设置用户的私有价格组授权 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetUserModelGroupsRequest"];
+                };
+            };
+            responses: {
+                /** @description 设置后的用户授权价格组 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModelGroupListResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/user/self/model_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前用户可选价格组 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已启用、模型集非空且当前用户可访问的价格组 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserModelGroupListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6749,6 +6544,208 @@ export interface components {
             setting?: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: double
+             * @description 用户售价折扣；仅作用于售价，不进入供应成本
+             * @default 1
+             */
+            discount_ratio: number;
+        };
+        /** @description 供应账号在价格与供货组中的调度关系 */
+        AccountGroupView: {
+            group: string;
+            /** @description 省略时按 50 处理 */
+            priority?: number;
+        };
+        /** @description 供应账号管理视图；绝不返回 credentials */
+        ProviderAccountView: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            platform: string;
+            type: string;
+            base_url?: string | null;
+            concurrency: number;
+            priority: number;
+            /** @enum {string} */
+            status: "active" | "disabled" | "rate_limited";
+            /** Format: int64 */
+            rate_limited_at?: number | null;
+            /** Format: int64 */
+            rate_limit_reset_at?: number | null;
+            /** Format: int64 */
+            overload_until?: number | null;
+            /** Format: int64 */
+            expires_at?: number | null;
+            auto_pause_on_expired: boolean;
+            /** @description 供应账号成本倍率；仅进入成本侧 */
+            cost_multiplier: number;
+            /**
+             * @deprecated
+             * @description 旧客户端兼容字段，值与 cost_multiplier 相同
+             */
+            rate_multiplier?: number;
+            /** @description A 到上游模型 B 的 JSON 映射 */
+            model_mapping?: string | null;
+            weight: number;
+            tag?: string | null;
+            auto_ban: boolean;
+            response_time?: number | null;
+            /** Format: int64 */
+            test_time?: number | null;
+            balance?: number | null;
+            used_quota?: number | null;
+            /** @description 逗号分隔的上游可用模型 */
+            models?: string | null;
+            groups: components["schemas"]["AccountGroupView"][];
+            /** Format: int64 */
+            created_time?: number | null;
+            /** Format: int64 */
+            updated_time?: number | null;
+        };
+        /** @description 创建或覆盖更新供应账号；更新时空 credentials 表示保留原凭证 */
+        ProviderAccountWriteRequest: {
+            name: string;
+            platform: string;
+            type: string;
+            /** @description 敏感凭证 JSON，不回显 */
+            credentials?: string;
+            base_url?: string | null;
+            /** @description 省略时按 3 处理 */
+            concurrency?: number;
+            /** @description 省略时按 50 处理 */
+            priority?: number;
+            /** Format: int64 */
+            expires_at?: number | null;
+            /** @description 省略时按 true 处理 */
+            auto_pause_on_expired?: boolean;
+            /** @description 省略时按 1 处理 */
+            cost_multiplier?: number;
+            model_mapping?: string | null;
+            /** @description 省略时按 0 处理 */
+            weight?: number;
+            tag?: string | null;
+            /** @description 省略时按 false 处理 */
+            auto_ban?: boolean;
+            models?: string | null;
+            groups?: components["schemas"]["AccountGroupView"][];
+        };
+        ProviderAccountListView: {
+            items: components["schemas"]["ProviderAccountView"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ProviderModelProbeRequest: {
+            platform: string;
+            base_url?: string | null;
+            api_key: string;
+        };
+        ProviderModelTestRequest: {
+            model: string;
+            prompt?: string | null;
+        };
+        ProviderModelTestView: {
+            ok: boolean;
+            /** Format: int64 */
+            latency_ms: number;
+            reply?: string | null;
+        };
+        ModelGroupAdminView: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            code: string;
+            base_price_ratio: number;
+            models: string[];
+            /** @enum {string} */
+            access_policy: "PUBLIC" | "PRIVATE" | "AUTO_LEVEL";
+            /** @enum {integer} */
+            status: 1 | 2;
+            description?: string | null;
+            /** Format: int64 */
+            account_count: number;
+            /** Format: int64 */
+            active_account_count: number;
+            /** Format: int64 */
+            created_time?: number | null;
+            /** Format: int64 */
+            updated_time?: number | null;
+        };
+        ModelGroupCreateRequest: {
+            name: string;
+            code: string;
+            /** @description 省略时按 1 处理 */
+            base_price_ratio?: number;
+            models?: string[];
+            /** @enum {string} */
+            access_policy: "PUBLIC" | "PRIVATE" | "AUTO_LEVEL";
+            description?: string | null;
+        };
+        ModelGroupUpdateRequest: {
+            name?: string;
+            base_price_ratio?: number;
+            models?: string[];
+            /** @enum {string} */
+            access_policy?: "PUBLIC" | "PRIVATE" | "AUTO_LEVEL";
+            description?: string | null;
+        };
+        ModelGroupStatusRequest: {
+            /** @enum {integer} */
+            status: 1 | 2;
+        };
+        ModelGroupAccessRequest: {
+            /** @enum {string} */
+            subject_type: "USER" | "TOKEN";
+            /** Format: int64 */
+            subject_id: number;
+        };
+        ModelGroupAccessView: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            model_group_id: number;
+            /** @enum {string} */
+            subject_type: "USER" | "TOKEN";
+            /** Format: int64 */
+            subject_id: number;
+            /** Format: int64 */
+            created_time?: number | null;
+        };
+        SetUserModelGroupsRequest: {
+            codes: string[];
+        };
+        UserModelGroupView: {
+            code: string;
+            name: string;
+            price_ratio: number;
+            models: string[];
+        };
+        ProviderAccountResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ProviderAccountView"];
+        };
+        ProviderAccountListResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ProviderAccountListView"];
+        };
+        ProviderModelListResponse: components["schemas"]["ApiResponse"] & {
+            data?: string[];
+        };
+        ProviderModelTestResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ProviderModelTestView"];
+        };
+        ModelGroupResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ModelGroupAdminView"];
+        };
+        ModelGroupListResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ModelGroupAdminView"][];
+        };
+        ModelGroupAccessResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ModelGroupAccessView"];
+        };
+        ModelGroupAccessListResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["ModelGroupAccessView"][];
+        };
+        UserModelGroupListResponse: components["schemas"]["ApiResponse"] & {
+            data?: components["schemas"]["UserModelGroupView"][];
         };
         /** @description 管理员充值/扣费请求（amount 以 USD 计） */
         AdminBalanceAdjustRequest: {
@@ -7218,121 +7215,6 @@ export interface components {
             target?: string;
             enabled?: boolean;
         };
-        /** @description 渠道多 Key 信息 */
-        ChannelInfo: {
-            is_multi_key?: boolean;
-            multi_key_size?: number;
-            /** @description 随机/轮询 */
-            multi_key_mode?: string;
-            multi_key_polling_index?: number;
-        };
-        /** @description 渠道管理视图（key 脱敏/不全量下发） */
-        ChannelAdminView: {
-            id?: number;
-            type?: number;
-            name?: string;
-            status?: number;
-            weight?: number;
-            base_url?: string;
-            models?: string;
-            group?: string;
-            /** Format: int64 */
-            priority?: number;
-            auto_ban?: number;
-            balance?: number;
-            /** Format: int64 */
-            used_quota?: number;
-            response_time?: number;
-            /** Format: int64 */
-            test_time?: number;
-            model_mapping?: string;
-            status_code_mapping?: string;
-            tag?: string;
-            channel_info?: components["schemas"]["ChannelInfo"];
-            /** Format: int64 */
-            created_time?: number;
-        };
-        ChannelCreateRequest: {
-            type: number;
-            key: string;
-            models: string;
-            name?: string;
-            /** @default default */
-            group: string;
-            /**
-             * Format: int64
-             * @default 0
-             */
-            priority: number;
-            /** @default 0 */
-            weight: number;
-            /** @default 1 */
-            auto_ban: number;
-            base_url?: string;
-            /** @description JSON */
-            model_mapping?: string;
-            /** @description JSON ≤1024 字符 */
-            status_code_mapping?: string;
-            /** @description JSON 请求体覆写 */
-            param_override?: string;
-            /** @description JSON 请求头覆写 */
-            header_override?: string;
-            tag?: string;
-            channel_info?: components["schemas"]["ChannelInfo"];
-        };
-        ChannelUpdateRequest: components["schemas"]["ChannelCreateRequest"] & {
-            id: number;
-        };
-        /** @description 批量操作入参（ids + action） */
-        BatchActionRequest: {
-            ids: number[];
-            action?: string;
-        };
-        ChannelTestResult: {
-            success?: boolean;
-            /** @description 耗时 ms */
-            time?: number;
-            message?: string;
-        };
-        /** @description 供应渠道池成员（AdminView，含 B，客户不可见） */
-        ChannelPoolMember: {
-            channel_id?: number;
-            channel_name?: string;
-            /** @description B */
-            upstream_model?: string;
-            group?: string;
-            priority?: number;
-            weight?: number;
-            status?: number;
-            enabled?: boolean;
-        };
-        /** @description 供应商成本倍率（AdminView，绝不下发客户） */
-        ChannelModelCostAdminView: {
-            id?: number;
-            channel_id?: number;
-            /** @description B */
-            upstream_model?: string;
-            cost_ratio?: number;
-            completion_cost_ratio?: number;
-            enabled?: boolean;
-            /** Format: int64 */
-            effective_time?: number;
-            source_unit_price?: number;
-            remark?: string;
-            /** Format: int64 */
-            created_time?: number;
-            /** Format: int64 */
-            updated_time?: number;
-        };
-        ChannelModelCostWriteRequest: {
-            channel_id: number;
-            upstream_model: string;
-            cost_ratio?: number;
-            /** @description 0=回落 CostRatio×现网 CompletionRatio */
-            completion_cost_ratio?: number;
-            enabled?: boolean;
-            remark?: string;
-        };
         /** @description 用户侧日志视图（仅本人 + 裁剪）。结构级剔除：actual_upstream_model(B)、quota_cost、
          *     quota_profit、channel/channel_name、upstream_request_id、Other 内部 JSON。
          *      */
@@ -7672,19 +7554,6 @@ export interface components {
             /** @description 按需覆盖字段 */
             overwrite?: boolean;
             /** @description 勾选要同步的模型集 */
-            models?: string[];
-        };
-        /** @description 按 tag 批量启停渠道入参 */
-        ChannelTagRequest: {
-            tag: string;
-        };
-        /** @description Ollama 模型拉取/删除入参 */
-        ChannelOllamaRequest: {
-            model: string;
-        };
-        /** @description 探测结果应用到渠道入参（勾选模型集） */
-        ChannelUpstreamApplyRequest: {
-            /** @description 勾选的上游模型集 */
             models?: string[];
         };
     };

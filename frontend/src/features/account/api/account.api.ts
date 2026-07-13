@@ -14,9 +14,25 @@ export interface UserListQuery {
   page_size?: number;
 }
 
+/** 管理端用户视图，包含契约化的售价折扣 discount_ratio。 */
+export type UserAdminAccountView = UserAdminView;
+
 /** /api/user/ 返回的分页结构（Pagination + items: UserAdminView[]）。 */
 export interface UserAdminPage extends Pagination {
-  items: UserAdminView[];
+  items: UserAdminAccountView[];
+}
+
+/** PUT /api/user/ 管理端部分更新请求（仅声明后端现有字段）。 */
+export interface AdminUpdateUserRequest {
+  id: number;
+  display_name?: string;
+  email?: string;
+  group?: string;
+  quota?: number;
+  remark?: string;
+  status?: number;
+  /** 用户售价折扣倍率，1=原价，须大于等于 0。 */
+  discount_ratio?: number;
 }
 
 /**
@@ -27,6 +43,11 @@ export function listUsers(query: UserListQuery = {}): Promise<UserAdminPage> {
   return http.get<UserAdminPage>('/api/user/', {
     query: { page: query.page, page_size: query.page_size },
   });
+}
+
+/** 管理端部分更新用户资料与用户售价折扣倍率。 */
+export function updateAdminUser(req: AdminUpdateUserRequest): Promise<void> {
+  return http.put<void>('/api/user/', { json: req });
 }
 
 /**

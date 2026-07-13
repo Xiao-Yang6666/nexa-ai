@@ -1,7 +1,7 @@
 /* ============================================================================
    AppShell — 全站统一应用外壳样式（顶栏 + 左侧栏 + 内容区 + 面包屑）
    合并自 S6 console-shell / admin-shell：单一壳承载 console + admin 全部页面。
-   管理区分组带「管理」徽章 + 顶部分隔线；全 token 驱动，零裸色值。
+   管理区分组带顶部分隔线；全 token 驱动，零裸色值。
    ============================================================================ */
 
 .ic {
@@ -49,7 +49,7 @@
   font-weight: var(--fw-bold);
   font-size: var(--text-h5);
   color: var(--color-text);
-  letter-spacing: var(--tracking-snug);
+  letter-spacing: 0;
 }
 .logoSq {
   width: 28px;
@@ -68,33 +68,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-}
-.iconBtn {
-  position: relative;
-  background: transparent;
-  border: none;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-}
-.iconBtn:hover {
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
-}
-.dotMark {
-  position: absolute;
-  top: 7px;
-  right: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-danger);
-  border: 2px solid var(--color-bg-elevated);
 }
 .user {
   display: flex;
@@ -265,9 +238,20 @@
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-border);
 }
+.side > .navGrpAdmin:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
 .navGrpAdmin + .navGrpAdmin {
   padding-top: 0;
   border-top: none;
+}
+.navGrpPersonal {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+.navGrpPersonal .navLink {
+  height: 36px;
 }
 .navHead {
   display: flex;
@@ -275,18 +259,11 @@
   gap: var(--space-2);
   font-size: var(--text-overline);
   text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
+  letter-spacing: 0;
   color: var(--color-text-muted);
   font-weight: var(--fw-semibold);
   padding: 0 var(--space-3);
   margin-bottom: var(--space-2);
-}
-.navBadge {
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: var(--text-overline);
-  padding: 1px 7px;
-  font-weight: var(--fw-semibold);
 }
 .navLink {
   position: relative;
@@ -337,14 +314,14 @@
 .content {
   max-width: 1320px;
   margin: 0 auto;
-  padding: var(--space-6);
+  padding: var(--space-5);
 }
 .pageHead {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-5);
   flex-wrap: wrap;
 }
 .crumb {
@@ -368,11 +345,11 @@
 }
 .pageTitle {
   font-family: var(--font-brand);
-  font-size: var(--text-h2);
+  font-size: var(--text-h3);
   font-weight: var(--fw-bold);
   color: var(--color-text);
   margin: 0;
-  letter-spacing: var(--tracking-snug);
+  letter-spacing: 0;
 }
 .pageActs {
   display: flex;
@@ -410,9 +387,13 @@
   }
   .side {
     transform: translateX(-100%);
+    visibility: hidden;
+    pointer-events: none;
   }
   .side.open {
     transform: none;
+    visibility: visible;
+    pointer-events: auto;
     box-shadow: var(--shadow-lg);
   }
   .main {

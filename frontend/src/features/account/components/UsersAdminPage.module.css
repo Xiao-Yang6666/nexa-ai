@@ -63,7 +63,7 @@
   overflow-x: auto;
 }
 .tableWrap table {
-  min-width: 1040px;
+  min-width: 1120px;
 }
 
 /* 角色徽章 */
@@ -255,6 +255,10 @@
 .hint {
   font-size: var(--text-caption);
   color: var(--color-text-muted);
+}
+.formError {
+  color: var(--color-danger);
+  font-size: var(--text-body-sm);
 }
 
 /* ── 抽屉内私有模型组授权多选 ── */

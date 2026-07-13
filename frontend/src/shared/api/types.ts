@@ -102,14 +102,19 @@ export type RedemptionAdminView = Schemas['RedemptionAdminView'];
 /** 生成兑换码请求（openapi RedemptionCreateRequest，F-2045 POST /api/redemption/）。 */
 export type RedemptionCreateRequest = Schemas['RedemptionCreateRequest'];
 
-/** 渠道管理视图（openapi ChannelAdminView，F-2016 GET /api/channel/）。key 已脱敏；balance 为渠道余额（管理端运维数据）。 */
-export type ChannelAdminView = Schemas['ChannelAdminView'];
+/** 供应账号管理视图；credentials 在结构上不下发。 */
+export type ProviderAccountView = Schemas['ProviderAccountView'];
+export type ProviderAccountWriteRequest = Schemas['ProviderAccountWriteRequest'];
+export type ProviderAccountListView = Schemas['ProviderAccountListView'];
+export type AccountGroupView = Schemas['AccountGroupView'];
 
-/** 创建渠道请求（openapi ChannelCreateRequest，F-2016 POST /api/channel/）。 */
-export type ChannelCreateRequest = Schemas['ChannelCreateRequest'];
-
-/** 编辑渠道请求（openapi ChannelUpdateRequest，F-2016 PUT /api/channel/）。 */
-export type ChannelUpdateRequest = Schemas['ChannelUpdateRequest'];
+/** 价格与供货组、授权关系和当前用户可选组。 */
+export type ModelGroupAdminView = Schemas['ModelGroupAdminView'];
+export type ModelGroupCreateRequest = Schemas['ModelGroupCreateRequest'];
+export type ModelGroupUpdateRequest = Schemas['ModelGroupUpdateRequest'];
+export type ModelGroupAccessRequest = Schemas['ModelGroupAccessRequest'];
+export type ModelGroupAccessView = Schemas['ModelGroupAccessView'];
+export type UserModelGroupView = Schemas['UserModelGroupView'];
 
 /* ============ 模型/供应商管理端 DTO（admin-scope，F-3013~/F-6001~） ============ */
 
@@ -135,9 +140,6 @@ export type ModelSyncResult = Schemas['ModelSyncResult'];
 export type VendorAdminView = Schemas['VendorAdminView'];
 /** 供应商写入请求（openapi VendorWriteRequest，创建/更新共用）。 */
 export type VendorWriteRequest = Schemas['VendorWriteRequest'];
-
-/** 渠道池成员（openapi ChannelPoolMember，F-6005 GET /api/channel/pool）。 */
-export type ChannelPoolMember = Schemas['ChannelPoolMember'];
 
 /** 利润看板聚合项（openapi ProfitDashboardItem，F-6009 GET /api/profit/dashboard）。含成本/利润，仅 admin。 */
 export type ProfitDashboardItem = Schemas['ProfitDashboardItem'];

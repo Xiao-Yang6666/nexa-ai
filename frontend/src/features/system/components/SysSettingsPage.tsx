@@ -4,17 +4,11 @@ import { useEffect, useState } from 'react';
 import { AppShell } from '@/features/shell';
 import { Button } from '@/shared/ui';
 import { ApiError } from '@/shared/api';
-import { useSaveOption, useSysSettings, usdToQuotaStr, validateSysSettings, usePerformanceStats, useClearCache, useResetStats, formatCacheBytes } from '../model/system.model';
+import { useSaveOption, useSysSettings, usdToQuotaStr, validateSysSettings, useClearCache, useResetStats, formatCacheBytes } from '../model/system.model';
 import styles from './SysSettingsPage.module.css';
 
 /* ── 内联 SVG 图标 ── */
 const IC = {
-  shield: (
-    <>
-      <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />
-      <path d="M9.5 12l1.8 1.8L15 10" />
-    </>
-  ),
   basic: (
     <>
       <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -87,18 +81,14 @@ const TABS: { id: PaneId; icon: keyof typeof IC; label: string }[] = [
 function SwRow({
   title,
   desc,
-  defaultOn,
   checked,
   onChange,
 }: {
   title: string;
   desc: string;
-  defaultOn?: boolean;
-  /** 受控值（绑定真实选项时传入） */
-  checked?: boolean;
-  onChange?: (v: boolean) => void;
+  checked: boolean;
+  onChange: (v: boolean) => void;
 }) {
-  const controlled = checked !== undefined;
   return (
     <div className={styles.swRow}>
       <div className={styles.swInfo}>
@@ -106,11 +96,7 @@ function SwRow({
         <div className={styles.d}>{desc}</div>
       </div>
       <label className="switch">
-        {controlled ? (
-          <input type="checkbox" checked={checked} onChange={(e) => onChange?.(e.target.checked)} />
-        ) : (
-          <input type="checkbox" defaultChecked={defaultOn} />
-        )}
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="track" />
         <span className="thumb" />
       </label>
@@ -121,13 +107,12 @@ function SwRow({
 /* ── 页面组件 ── */
 export function SysSettingsPage() {
   const [activePane, setActivePane] = useState<PaneId>('basic');
-  const [saveHint, setSaveHint] = useState('所有改动将全站生效');
+  const [saveHint, setSaveHint] = useState('');
 
   const { data, isLoading, isError, error } = useSysSettings();
   const saveOption = useSaveOption();
 
   // R4-B 运维操作：缓存占用查询 + 清空缓存 + 重置统计
-  const { data: cacheBytes } = usePerformanceStats();
   const clearCache = useClearCache();
   const resetStats = useResetStats();
   const [opHint, setOpHint] = useState('');
@@ -243,7 +228,7 @@ export function SysSettingsPage() {
     });
     if (vmErr) {
       setSaveHint(`保存失败：${vmErr}`);
-      setTimeout(() => setSaveHint('所有改动将全站生效'), 2400);
+      setTimeout(() => setSaveHint(''), 2400);
       return;
     }
 
@@ -287,7 +272,7 @@ export function SysSettingsPage() {
     } catch (e) {
       setSaveHint(e instanceof ApiError ? `保存失败：${e.message}` : '保存失败，请重试');
     }
-    setTimeout(() => setSaveHint('所有改动将全站生效'), 1600);
+    setTimeout(() => setSaveHint(''), 1600);
   };
 
   return (
@@ -296,15 +281,6 @@ export function SysSettingsPage() {
       title="系统设置"
       crumb={['管理后台', '系统', '系统设置']}
     >
-      {/* 超管横幅 */}
-      <section className={`${styles.banner} nx-fade`}>
-        <Ic name="shield" className={styles.nxIc} />
-        <span className={styles.txt}>
-          本页为 <b>超管专属</b> 区域，所有改动将全站生效，请谨慎操作。
-        </span>
-        <span className="badge b-info" style={{ marginLeft: 'auto' }}>超管专属</span>
-      </section>
-
       {isError ? (
         <section className={`${styles.banner} nx-fade`}>
           <span className={styles.txt}>
@@ -336,7 +312,6 @@ export function SysSettingsPage() {
           <div className={`${styles.pane} ${activePane === 'basic' ? styles.on : ''}`}>
             <div className={styles.card}>
               <h3>站点信息</h3>
-              <p className={styles.desc}>站点对外展示的基本信息。</p>
               <div className={styles.field}>
                 <label className="field-label">站点名称</label>
                 <input
@@ -356,21 +331,6 @@ export function SysSettingsPage() {
                   placeholder={isLoading ? '加载中…' : '统一多模型 API 网关与计费平台'}
                 />
               </div>
-              <div className={styles.field}>
-                <label className="field-label">站点 Logo</label>
-                <div className={styles.logoBox}>
-                  <span className={styles.logoSq}>N</span>
-                  <Button variant="sec" size="sm">上传新 Logo</Button>
-                </div>
-                <div className="field-hint">推荐 PNG / SVG，建议 256x256 以内</div>
-              </div>
-              <div className={styles.field}>
-                <label className="field-label">站点公告</label>
-                <textarea
-                  className={`input ${styles.textarea}`}
-                  defaultValue="系统将于本周日 02:00–04:00 进行例行维护。"
-                />
-              </div>
             </div>
           </div>
 
@@ -378,7 +338,6 @@ export function SysSettingsPage() {
           <div className={`${styles.pane} ${activePane === 'auth' ? styles.on : ''}`}>
             <div className={styles.card}>
               <h3>注册与登录</h3>
-              <p className={styles.desc}>控制新用户注册与登录方式。</p>
               <SwRow title="开放注册" desc="关闭后仅管理员可创建账号" checked={registerEnabled} onChange={setRegisterEnabled} />
               <SwRow title="邮箱验证" desc="注册后需验证邮箱才能使用" checked={emailVerification} onChange={setEmailVerification} />
               <SwRow title="GitHub OAuth 登录" desc="允许使用 GitHub 账号登录" checked={githubOAuth} onChange={setGithubOAuth} />
@@ -391,7 +350,6 @@ export function SysSettingsPage() {
           <div className={`${styles.pane} ${activePane === 'billing' ? styles.on : ''}`}>
             <div className={styles.card}>
               <h3>计费与配额</h3>
-              <p className={styles.desc}>新用户默认额度与限流策略。</p>
               <div className={styles.field2}>
                 <div className={styles.field}>
                   <label className="field-label">默认新用户额度（美元）</label>
@@ -436,7 +394,6 @@ export function SysSettingsPage() {
                   />
                 </div>
               </div>
-              <SwRow title="额度耗尽自动停用" desc="余额为零时拒绝新请求" defaultOn />
             </div>
           </div>
 
@@ -444,7 +401,6 @@ export function SysSettingsPage() {
           <div className={`${styles.pane} ${activePane === 'mail' ? styles.on : ''}`}>
             <div className={styles.card}>
               <h3>SMTP 配置</h3>
-              <p className={styles.desc}>用于发送验证邮件与系统通知。</p>
               <div className={styles.field2}>
                 <div className={styles.field}>
                   <label className="field-label">SMTP 服务器</label>
@@ -487,9 +443,6 @@ export function SysSettingsPage() {
                 </div>
               </div>
               <SwRow title="启用 TLS" desc="使用加密连接发送邮件" checked={smtpTls} onChange={setSmtpTls} />
-              <div className={styles.field} style={{ marginTop: 'var(--space-4)' }}>
-                <Button variant="sec" size="sm">发送测试邮件</Button>
-              </div>
             </div>
           </div>
 
@@ -497,7 +450,6 @@ export function SysSettingsPage() {
           <div className={`${styles.pane} ${activePane === 'security' ? styles.on : ''}`}>
             <div className={styles.card}>
               <h3>安全策略</h3>
-              <p className={styles.desc}>账户与访问安全相关设置。</p>
               <SwRow title="强制双因素认证（2FA）" desc="管理员账户必须启用 2FA" checked={force2fa} onChange={setForce2fa} />
               <div className={styles.field2} style={{ marginTop: 'var(--space-4)' }}>
                 <div className={styles.field}>
@@ -535,7 +487,6 @@ export function SysSettingsPage() {
           <div className={`${styles.pane} ${activePane === 'advanced' ? styles.on : ''}`}>
             <div className={styles.card}>
               <h3>高级选项</h3>
-              <p className={styles.desc}>系统级运行参数，谨慎调整。</p>
               <SwRow title="维护模式" desc="开启后仅管理员可访问，普通用户看到维护页" checked={maintenanceMode} onChange={setMaintenanceMode} />
               <SwRow title="调试日志" desc="记录详细请求日志（会增加存储占用）" checked={debugLog} onChange={setDebugLog} />
               <div className={styles.field2} style={{ marginTop: 'var(--space-4)' }}>
@@ -557,13 +508,6 @@ export function SysSettingsPage() {
                     placeholder={isLoading ? '加载中…' : '90'}
                   />
                 </div>
-              </div>
-              <div className={styles.field}>
-                <label className="field-label">缓存</label>
-                <Button variant="sec" size="sm" onClick={handleClearCache} disabled={clearCache.isPending}>
-                  {clearCache.isPending ? '清理中…' : '清理缓存'}
-                </Button>
-                <div className="field-hint">当前缓存占用约 {formatCacheBytes(cacheBytes)}</div>
               </div>
             </div>
 
@@ -594,9 +538,8 @@ export function SysSettingsPage() {
 
           {/* 保存栏 */}
           <div className={styles.saveBar}>
-            <span className={styles.hint}>{saveHint}</span>
+            {saveHint ? <span className={styles.hint}>{saveHint}</span> : null}
             <span className={styles.grow} />
-            <Button variant="ghost">放弃更改</Button>
             <Button onClick={handleSave} disabled={saveOption.isPending || isLoading}>
               {saveOption.isPending ? '保存中…' : '保存设置'}
             </Button>

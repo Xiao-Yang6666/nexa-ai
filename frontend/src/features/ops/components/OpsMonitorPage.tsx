@@ -16,15 +16,13 @@ import styles from './OpsMonitorPage.module.css';
 /** 单条能力状态卡（启用=正常绿点，停用=灰点）。 */
 function CapabilityItem({ cap }: { cap: OpsCapabilityVM }) {
   const tone = cap.enabled ? '--color-success' : '--color-text-secondary';
-  const cls = cap.enabled ? 'b-suc' : 'b-sec';
+  const cls = cap.enabled ? 'b-suc' : 'b-neutral';
   const lab = cap.enabled ? '已启用' : '未启用';
   return (
     <div className={styles.healthItem}>
       <span className="dot" style={{ background: `var(${tone})` }} />
       <span className={styles.nm}>
         {cap.name}
-        <br />
-        <span className={styles.sub}>{cap.key}</span>
       </span>
       <span className={`badge ${cls}`}>{lab}</span>
     </div>
@@ -46,36 +44,26 @@ export function OpsMonitorPage() {
   return (
     <AppShell
       activeId="ops"
-      title="运维监控"
-      crumb={['管理后台', '系统', '运维监控']}
+      title="系统状态"
+      crumb={['管理后台', '系统', '系统状态']}
       actions={
         <Button variant="sec" size="sm" onClick={() => refetch()} disabled={isFetching}>
-          {isFetching ? '刷新中…' : '刷新指标'}
+          {isFetching ? '刷新中…' : '刷新状态'}
         </Button>
       }
     >
-      {/* 范围说明条 */}
-      <section className={`${styles.chartCard} nx-fade`} style={{ marginBottom: 'var(--space-4)' }}>
-        <div className={styles.chartSub}>
-          数据来源：<code>GET /api/status</code>（系统状态聚合）。契约未提供主机资源指标端点，
-          <code>/metrics</code> 为 Prometheus 文本供基础设施抓取，故本页展示系统信息与能力开关的真实状态。
-        </div>
-      </section>
-
       {/* KPI 顶行（真实系统信息） */}
       <section className={styles.kpiRow}>
         <div className={`${styles.kpi} nx-fade`}>
           <div className={styles.meta}>
             <div className={styles.kpiLabel}>系统名称</div>
             <div className={styles.kpiVal}>{isLoading ? '…' : data?.systemName ?? '—'}</div>
-            <div className={`${styles.kpiDelta} ${styles.flat}`}>StatusAggregateView</div>
           </div>
         </div>
         <div className={`${styles.kpi} nx-fade`}>
           <div className={styles.meta}>
             <div className={styles.kpiLabel}>当前主题</div>
             <div className={styles.kpiVal}>{isLoading ? '…' : data?.theme ?? '—'}</div>
-            <div className={`${styles.kpiDelta} ${styles.flat}`}>theme</div>
           </div>
         </div>
         <div className={`${styles.kpi} nx-fade`}>
@@ -93,9 +81,6 @@ export function OpsMonitorPage() {
       <section className={styles.lowerGrid}>
         <div className={`${styles.healthCard} nx-fade`} style={{ gridColumn: '1 / -1' }}>
           <h3 className={styles.chartTitle}>系统能力状态</h3>
-          <div className={styles.chartSub} style={{ marginTop: 'var(--space-1)' }}>
-            各功能/登录方式的实时启用状态（GET /api/status）
-          </div>
           <div className={styles.healthList}>
             {isLoading ? (
               <div className="empty">加载中…</div>

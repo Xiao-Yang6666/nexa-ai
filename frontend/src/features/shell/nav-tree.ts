@@ -27,14 +27,14 @@ export interface NavItem {
 
 export interface NavGroup {
   group: string;
-  /** 管理区分组：带「管理」徽章 + 顶部分隔线 */
+  /** 管理区分组：用于管理员导航排序与分隔 */
   admin?: boolean;
   items: NavItem[];
 }
 
 /**
- * 全量导航树（合并 console + admin）。普通分组在前（COMMON），管理分组在后（ADMIN/ROOT）。
- * root/admin 用户 = 普通用户菜单全部入口 + 管理入口；普通用户只见 COMMON 项。
+ * 全量导航树（合并 console + admin）。AppShell 为管理员把管理分组置顶，并把普通入口
+ * 收进紧凑的个人控制台分组；普通用户仍按下方顺序看到原控制台导航。
  */
 export const NAV: NavGroup[] = [
   {
@@ -79,9 +79,9 @@ export const NAV: NavGroup[] = [
     admin: true,
     items: [
       { id: 'provider-accounts', label: '供应商账号', href: '/admin/provider-accounts', ic: 'server', minRole: ROLE.ADMIN },
+      { id: 'models', label: '模型广场', href: '/admin/models', ic: 'cube', minRole: ROLE.ADMIN },
+      { id: 'model-groups', label: '价格与供货组', href: '/admin/model-groups', ic: 'layers', minRole: ROLE.ADMIN },
       { id: 'users', label: '用户管理', href: '/admin/users', ic: 'users', minRole: ROLE.ADMIN },
-      { id: 'models', label: '模型', href: '/admin/models', ic: 'cube', minRole: ROLE.ADMIN },
-      { id: 'model-groups', label: '价格分组', href: '/admin/model-groups', ic: 'layers', minRole: ROLE.ADMIN },
     ],
   },
   {
@@ -96,8 +96,7 @@ export const NAV: NavGroup[] = [
     group: '系统',
     admin: true,
     items: [
-      { id: 'logs', label: '日志审计', href: '/admin/logs', ic: 'file', minRole: ROLE.ADMIN },
-      { id: 'ops', label: '运维监控', href: '/admin/ops', ic: 'pulse', minRole: ROLE.ROOT },
+      { id: 'ops', label: '系统状态', href: '/admin/ops', ic: 'pulse', minRole: ROLE.ROOT },
       { id: 'sys', label: '系统设置', href: '/admin/sys-settings', ic: 'settings', minRole: ROLE.ROOT },
     ],
   },

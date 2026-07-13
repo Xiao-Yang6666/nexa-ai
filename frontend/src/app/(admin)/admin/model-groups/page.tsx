@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { ModelGroupsPage } from '@/features/modelgroup';
 
 export const metadata: Metadata = {
-  title: 'Nexa·AI 管理后台 · 模型组管理',
-  description: '管理后台：灵活模型组——可用模型集、模型组级倍率、公开/私有/按等级自动访问策略的 CRUD 与启停。',
+  title: 'Nexa·AI 管理后台 · 价格与供货组',
+  description: '管理后台价格与供货组：配置可售模型、售价倍率、供应账号池和访问策略。',
 };
 
-/** /admin/model-groups 路由：模型组管理页（AdminShell 内嵌）。 */
+/** /admin/model-groups 路由：价格与供货组管理页。 */
 export default function Page() {
   return <ModelGroupsPage />;
 }

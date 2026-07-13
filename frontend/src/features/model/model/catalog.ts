@@ -37,6 +37,11 @@ export interface ModelCatalogMeta {
 export const MODEL_CATALOG: Record<string, ModelCatalogMeta> = {
   /* ── OpenAI ── */
   'gpt-5': { vendor: 'OpenAI', ctx: '256K', cats: ['chat', 'vision', 'code', 'reasoning'], tags: ['对话', '推理', '多模态', '旗舰'], officialPrice: 1.25, desc: 'OpenAI 最新一代旗舰，统一对话与推理，复杂任务、代码与多模态能力全面领先。' },
+  'gpt-5.2': { vendor: 'OpenAI', ctx: '400K', cats: ['chat', 'code', 'reasoning'], tags: ['对话', '代码', '推理'] },
+  'gpt-5.6': { vendor: 'OpenAI', ctx: '1.05M', cats: ['chat', 'code', 'reasoning'], tags: ['对话', '代码', '推理', '长上下文'] },
+  'gpt-5.6-sol': { vendor: 'OpenAI', ctx: '1.05M', cats: ['chat', 'code', 'reasoning'], tags: ['对话', '代码', '推理', '长上下文'] },
+  'gpt-5.6-terra': { vendor: 'OpenAI', ctx: '1.05M', cats: ['chat', 'code', 'reasoning'], tags: ['对话', '代码', '推理', '长上下文'] },
+  'gpt-5.6-luna': { vendor: 'OpenAI', ctx: '1.05M', cats: ['chat', 'code', 'reasoning'], tags: ['对话', '代码', '推理', '长上下文'] },
   'gpt-5-mini': { vendor: 'OpenAI', ctx: '256K', cats: ['chat', 'vision', 'code'], tags: ['对话', '轻量', '高性价比'], officialPrice: 0.25, desc: 'GPT-5 轻量版，速度快、成本低，适合高并发与日常任务。' },
   'gpt-4o': { vendor: 'OpenAI', ctx: '128K', cats: ['chat', 'vision'], tags: ['对话', '多模态', '函数调用'], officialPrice: 2.5, desc: 'OpenAI 多模态旗舰，均衡的对话、视觉与函数调用能力，适合大多数生产场景。' },
   'gpt-4o-mini': { vendor: 'OpenAI', ctx: '128K', cats: ['chat', 'vision'], tags: ['对话', '轻量', '高性价比'], officialPrice: 0.15, desc: 'GPT-4o 的轻量版，成本极低、速度快，适合高并发与日常任务。' },

@@ -6,49 +6,30 @@
  * 注意：供应商账号域与用户「account」域同名但无关，前端独立命名 provider-account 避免混淆。
  */
 import { http } from '@/shared/api';
+import type {
+  AccountGroupView as ContractAccountGroupView,
+  ProviderAccountView,
+} from '@/shared/api';
 
-/** 账号-分组关联视图（group 字符串 + 组内 priority，对齐 channel/abilities 的 group）。 */
-export interface AccountGroupView {
-  group: string;
+/** 账号-可供货价格组关联视图（group=价格组 code，priority=该组内的账号优先级）。 */
+export type AccountGroupView = Omit<ContractAccountGroupView, 'priority'> & {
   priority?: number | null;
-}
+};
 
 /**
  * 供应商账号管理视图（AccountView，credentials 绝不回显）。
  * 字段 snake_case 对齐后端 record。
  */
-export interface AccountView {
-  id: number;
-  name: string;
-  platform: string;
-  type: string;
-  /** 上游 API base url（可空） */
-  base_url?: string | null;
-  concurrency: number;
-  priority: number;
-  /** 路由权重 */
-  weight: number;
-  /** 标签（批量操作用） */
-  tag?: string | null;
-  /** 自动封禁 */
-  auto_ban: boolean;
-  /** 模型映射 JSON（A→B） */
-  model_mapping?: string | null;
-  /** 支持的模型（逗号分隔） */
-  models?: string | null;
-  /** 状态码：active / disabled / rate_limited */
-  status: string;
-  rate_limited_at?: number | null;
-  rate_limit_reset_at?: number | null;
-  overload_until?: number | null;
-  expires_at?: number | null;
-  auto_pause_on_expired: boolean;
-  /** 账号级售价倍率（>=0，默认 1.0） */
+export type AccountView = Omit<
+  ProviderAccountView,
+  'cost_multiplier' | 'rate_multiplier' | 'groups'
+> & {
+  /** 账号成本倍率主字段（默认 1.0）。 */
+  cost_multiplier?: number | null;
+  /** 旧客户端兼容字段；前端仅在 cost_multiplier 缺失时回退读取。 */
   rate_multiplier?: number | null;
   groups?: AccountGroupView[];
-  created_time?: number | null;
-  updated_time?: number | null;
-}
+};
 
 /** 创建账号请求（name/platform/type 必填，credentials 敏感）。 */
 export interface AccountCreateRequest {
@@ -66,7 +47,8 @@ export interface AccountCreateRequest {
   models?: string;
   expires_at?: number;
   auto_pause_on_expired?: boolean;
-  rate_multiplier?: number;
+  /** 账号成本倍率；API 层会映射到 cost_multiplier。 */
+  costMultiplier?: number;
   groups?: AccountGroupView[];
 }
 
@@ -79,21 +61,38 @@ export interface AccountListResponse {
   total: number;
 }
 
+export interface AccountListParams {
+  page?: number;
+  pageSize?: number;
+  platform?: string;
+  status?: string;
+  search?: string;
+  group?: string;
+}
+
+/** 把前端语义字段映射为后端传输字段。 */
+function toAccountWritePayload(req: AccountCreateRequest) {
+  const { costMultiplier, ...rest } = req;
+  return {
+    ...rest,
+    cost_multiplier: costMultiplier,
+  };
+}
+
 /**
  * 账号列表分页。
  * GET /api/admin/accounts (adminAuth) → ApiResponse{ data: { items, total } }
  * 分页参数 p（页码）+ page_size，支持 platform 过滤。
  */
-export function getAccounts(params: {
-  page?: number;
-  pageSize?: number;
-  platform?: string;
-} = {}): Promise<AccountListResponse> {
+export function getAccounts(params: AccountListParams = {}): Promise<AccountListResponse> {
   return http.get<AccountListResponse>('/api/admin/accounts', {
     query: {
       p: params.page,
       page_size: params.pageSize,
       platform: params.platform,
+      status: params.status,
+      search: params.search,
+      group: params.group,
     },
   });
 }
@@ -111,7 +110,7 @@ export function getAccount(id: number): Promise<AccountView> {
  * POST /api/admin/accounts → ApiResponse{ data: AccountView }
  */
 export function createAccount(req: AccountCreateRequest): Promise<AccountView> {
-  return http.post<AccountView>('/api/admin/accounts', { json: req });
+  return http.post<AccountView>('/api/admin/accounts', { json: toAccountWritePayload(req) });
 }
 
 /**
@@ -119,7 +118,9 @@ export function createAccount(req: AccountCreateRequest): Promise<AccountView> {
  * PUT /api/admin/accounts/{id} → ApiResponse{ data: AccountView }
  */
 export function updateAccount(id: number, req: AccountUpdateRequest): Promise<AccountView> {
-  return http.put<AccountView>(`/api/admin/accounts/${id}`, { json: req });
+  return http.put<AccountView>(`/api/admin/accounts/${id}`, {
+    json: toAccountWritePayload(req),
+  });
 }
 
 /**

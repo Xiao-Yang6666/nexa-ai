@@ -66,15 +66,24 @@
   gap: var(--space-3);
   white-space: nowrap;
 }
-.rowActs a {
+.rowActs button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
   font-size: var(--text-body-sm);
   color: var(--color-primary-500);
   cursor: pointer;
 }
-.rowActs a:hover {
+.rowActs button:hover {
   color: var(--color-primary-600);
 }
-.rowActs a.danger {
+.rowActs button:focus-visible {
+  outline: none;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
+}
+.rowActs button.danger {
   color: var(--color-danger);
 }
 
@@ -203,4 +212,33 @@
   text-align: center;
   color: var(--color-text-muted);
   font-size: var(--text-body-sm);
+}
+
+@media (max-width: 768px) {
+  .tableWrap {
+    position: relative;
+    overscroll-behavior-inline: contain;
+    scrollbar-gutter: stable;
+  }
+  .tableWrap th:last-child,
+  .tableWrap td:not([colspan]):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    width: 116px;
+    min-width: 116px;
+    background: var(--color-bg-elevated);
+    box-shadow:
+      -1px 0 0 var(--color-border),
+      -16px 0 22px -20px color-mix(in oklch, var(--color-text) 45%, transparent);
+  }
+  .tableWrap th:last-child {
+    z-index: 4;
+  }
+  .tableWrap tbody tr:nth-child(even) td:not([colspan]):last-child {
+    background: var(--color-bg-subtle);
+  }
+  .tableWrap tbody tr:hover td:not([colspan]):last-child {
+    background: var(--color-surface-sunken);
+  }
 }
