@@ -18,6 +18,15 @@ export function getQuotaData(start?: number, end?: number): Promise<QuotaDataIte
   });
 }
 
+/**
+ * 当前用户按日用量数据。用户身份由服务端会话解析，最长查询 30 天。
+ */
+export function getSelfQuotaData(start?: number, end?: number): Promise<QuotaDataItem[]> {
+  return http.get<QuotaDataItem[]>('/api/data/self', {
+    query: { start_timestamp: start, end_timestamp: end },
+  });
+}
+
 /** /api/profit/dashboard 响应（items 包络）。 */
 export interface ProfitDashboardResponse {
   items: ProfitDashboardItem[];

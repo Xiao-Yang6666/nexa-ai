@@ -42,7 +42,7 @@ public interface UserQuotaAccount {
 
     /**
      * 结算一次已成功的 Relay 请求：扣减余额、累加已用额度并增加请求数。
-     * 即使 amount 为 0 也必须记录请求次数。
+     * 即使 amount 为 0 也必须记录请求次数；余额最低结算到 0，不允许持久化为负数。
      */
     void recordConsumption(long userId, Quota amount);
 

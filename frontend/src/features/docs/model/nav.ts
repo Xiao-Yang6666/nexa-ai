@@ -47,23 +47,20 @@ export const NAV_GROUPS: NavGroup[] = [
     overline: 'API 参考 · API Reference',
     links: [
       { label: '聊天补全 API', href: '/docs/chat-completions' },
+      { label: 'Claude Messages API', href: '/docs/messages' },
       { label: '模型列表 API', href: '/docs/models' },
-      { label: '嵌入 API', href: '/docs/embeddings' },
-      { label: '图像 API', href: '/docs/images' },
     ],
   },
   {
     overline: '运行约定 · Operations',
     links: [
-      { label: '错误码参考', href: '/docs/errors' },
-      { label: '限流说明', href: '/docs/rate-limits' },
+      { label: '错误响应', href: '/docs/errors' },
     ],
   },
   {
     overline: '资源 · Resources',
     links: [
-      { label: 'SDK 下载', href: '/docs/sdks' },
-      { label: '更新日志', href: '/docs/changelog' },
+      { label: 'SDK 使用', href: '/docs/sdks' },
     ],
   },
 ];

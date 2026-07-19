@@ -51,6 +51,11 @@
 .genFoot .grow {
   margin-left: auto;
 }
+.generationError {
+  margin: calc(var(--space-3) * -1) 0 var(--space-4);
+  color: var(--color-danger);
+  font-size: var(--text-body-sm);
+}
 
 /* ── 生成结果框 ── */
 .resultBox {
@@ -124,6 +129,10 @@
 }
 .filterbar .grow {
   margin-left: auto;
+}
+.scopeNote {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
 }
 
 /* ── BatchBar ── */
@@ -246,10 +255,44 @@
   }
 }
 @media (max-width: 560px) {
-  .srch {
-    min-width: 140px;
+  .genCard {
+    padding: var(--space-4);
   }
   .genRow {
     grid-template-columns: 1fr;
+  }
+  .genFoot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .genFoot .muted {
+    grid-column: 1 / -1;
+  }
+  .genFoot .grow {
+    display: none;
+  }
+  .genFoot button {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    height: auto;
+    white-space: normal;
+  }
+  .genGrid > .genCard:first-child .genFoot button {
+    grid-column: 1 / -1;
+  }
+  .sel,
+  .srch {
+    width: 100%;
+    min-width: 0;
+  }
+  .scopeNote {
+    width: 100%;
+  }
+  .pager {
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-inline: var(--space-4);
   }
 }

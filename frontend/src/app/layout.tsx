@@ -4,9 +4,9 @@ import { Providers } from './providers';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Nexa·AI — 满血直连，只付零头',
+  title: 'Nexa AI - AI 对话与开发者平台',
   description:
-    'Nexa·AI 聚合直连 OpenAI / Anthropic / Google / DeepSeek 等全球大模型，一个 base_url 接入所有模型。',
+    '在浏览器中使用 AI 对话，并通过 OpenAI 兼容与 Anthropic 兼容 API 接入当前可用模型。',
 };
 
 /**

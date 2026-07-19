@@ -34,6 +34,8 @@ public final class OptionRegistry {
 
     /** R3-01 系统配置面板：布尔字符串键（值须为 "true"/"false"）。 */
     private static final Set<String> BOOLEAN_KEYS = Set.of(
+            "RegisterEnabled",
+            "EmailVerificationEnabled",
             "register.invite_only",
             "smtp.tls",
             "security.force_2fa",
@@ -46,6 +48,9 @@ public final class OptionRegistry {
             "ratelimit.default_tpm",
             "security.lockout_threshold",
             "advanced.log_retention_days");
+
+    /** Runtime account quota is stored in the platform's integer quota unit and may exceed int range. */
+    private static final Set<String> NON_NEGATIVE_LONG_KEYS = Set.of("QuotaForNewUser");
 
     /** R3-01：正整数键（值须为整数且 ≥1）。 */
     private static final Set<String> POSITIVE_INT_KEYS = Set.of(
@@ -108,6 +113,10 @@ public final class OptionRegistry {
         }
         if (NON_NEGATIVE_INT_KEYS.contains(k)) {
             validateIntInRange(k, value, 0, Integer.MAX_VALUE);
+            return;
+        }
+        if (NON_NEGATIVE_LONG_KEYS.contains(k)) {
+            validateNonNegativeLong(k, value);
             return;
         }
         if (POSITIVE_INT_KEYS.contains(k)) {
@@ -236,6 +245,18 @@ public final class OptionRegistry {
         if (n < min || n > max) {
             throw new InvalidOptionValueException(
                     "配置项 " + key + " 的值必须在 " + min + " 到 " + max + " 之间");
+        }
+    }
+
+    private static void validateNonNegativeLong(String key, String value) {
+        long n;
+        try {
+            n = Long.parseLong(value == null ? "" : value.trim());
+        } catch (NumberFormatException e) {
+            throw new InvalidOptionValueException("配置项 " + key + " 的值必须为整数");
+        }
+        if (n < 0) {
+            throw new InvalidOptionValueException("配置项 " + key + " 的值不可为负数");
         }
     }
 

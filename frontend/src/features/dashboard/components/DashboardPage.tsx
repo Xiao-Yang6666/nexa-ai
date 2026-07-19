@@ -2,261 +2,195 @@
 
 import Link from 'next/link';
 import { AppShell } from '@/features/shell';
-import { useKpi, TREND_30D, MODEL_DIST, LATENCY_BY_MODEL } from '../model/dashboard.model';
+import type {
+  DashboardLatencySample,
+  DashboardModelSlice,
+  DashboardTrendPoint,
+} from '../model/dashboard.model';
+import { useDashboard } from '../model/dashboard.model';
 import styles from './DashboardPage.module.css';
 
-/* ── 静态最近调用记录（演示；后续接真实 log/self 最新 N 条） ── */
-const RECENT: { time: string; model: string; tokens: string; fee: string; ms: string; ok: boolean }[] = [
-  { time: '10:42:18', model: 'opus-4.8', tokens: '3,182', fee: '$0.0412', ms: '392 ms', ok: true },
-  { time: '10:41:55', model: 'gpt-4o', tokens: '5,640', fee: '$0.0689', ms: '451 ms', ok: true },
-  { time: '10:41:30', model: 'gpt-4o-mini', tokens: '1,204', fee: '$0.0031', ms: '176 ms', ok: true },
-  { time: '10:40:12', model: 'gemini-2.5-pro', tokens: '2,890', fee: '$0.0241', ms: '318 ms', ok: true },
-  { time: '10:39:44', model: 'opus-4.8', tokens: '4,021', fee: '$0.0518', ms: '—', ok: false },
-  { time: '10:38:09', model: 'gpt-4o', tokens: '6,210', fee: '$0.0762', ms: '489 ms', ok: true },
-  { time: '10:37:51', model: 'deepseek-v3', tokens: '1,980', fee: '$0.0099', ms: '244 ms', ok: true },
-  { time: '10:36:33', model: 'opus-4.8', tokens: '2,150', fee: '$0.0276', ms: '407 ms', ok: true },
-];
-
-/* ── SVG 面积折线图 ─────────────────────────────────────────────────── */
-function TrendChart() {
-  const W = 720, H = 280;
-  const pad = { l: 48, r: 18, t: 18, b: 32 };
-  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
-  const max = Math.max(...TREND_30D) * 1.1;
-  const xs = (i: number) => pad.l + i * (iw / (TREND_30D.length - 1));
-  const ys = (v: number) => pad.t + ih - (v / max) * ih;
-
-  const points = TREND_30D.map((v, i) => `${xs(i)},${ys(v)}`).join(' ');
-  const areaPath = `M${pad.l} ${ys(0)} ${TREND_30D.map((v, i) => `L${xs(i)} ${ys(v)}`).join(' ')} L${xs(TREND_30D.length - 1)} ${ys(0)} Z`;
+function TrendChart({ points }: { points: DashboardTrendPoint[] }) {
+  const width = 720;
+  const height = 240;
+  const pad = { left: 44, right: 14, top: 14, bottom: 34 };
+  const innerWidth = width - pad.left - pad.right;
+  const innerHeight = height - pad.top - pad.bottom;
+  const max = Math.max(1, ...points.map((point) => point.calls));
+  const x = (index: number) => pad.left + index * (innerWidth / Math.max(points.length - 1, 1));
+  const y = (value: number) => pad.top + innerHeight - (value / max) * innerHeight;
+  const polyline = points.map((point, index) => `${x(index)},${y(point.calls)}`).join(' ');
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="近30天调用量趋势折线图">
-      <defs>
-        <linearGradient id="tg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.32} />
-          <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-        </linearGradient>
-      </defs>
-      {[0, 1, 2, 3, 4].map((t) => {
-        const v = (max * t) / 4;
-        const y = ys(v);
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="近 30 天真实调用量趋势">
+      {[0, 1, 2, 3, 4].map((step) => {
+        const value = Math.round((max * step) / 4);
+        const lineY = y(value);
         return (
-          <g key={t}>
-            <line x1={pad.l} y1={y} x2={W - pad.r} y2={y} stroke="var(--chart-grid)" strokeWidth={1} />
-            <text className={styles.axTxt} x={pad.l - 8} y={y + 3} textAnchor="end">
-              {Math.round(v)}k
+          <g key={step}>
+            <line x1={pad.left} y1={lineY} x2={width - pad.right} y2={lineY} stroke="var(--chart-grid)" />
+            <text className={styles.axisText} x={pad.left - 8} y={lineY + 4} textAnchor="end">
+              {value.toLocaleString()}
             </text>
           </g>
         );
       })}
-      {TREND_30D.map((_, i) =>
-        i % 5 === 0 ? (
-          <text key={i} className={styles.axTxt} x={xs(i)} y={H - 10} textAnchor="middle">
-            {i + 1}日
+      {points.map((point, index) =>
+        index % 5 === 0 || index === points.length - 1 ? (
+          <text key={point.date} className={styles.axisText} x={x(index)} y={height - 9} textAnchor="middle">
+            {point.label}
           </text>
         ) : null,
       )}
-      <path d={areaPath} fill="url(#tg)" />
-      <polyline points={points} fill="none" stroke="var(--chart-1)" strokeWidth={2.4} strokeLinejoin="round" />
-      <circle cx={xs(TREND_30D.length - 1)} cy={ys(TREND_30D[TREND_30D.length - 1])} r={4} fill="var(--chart-1)" />
+      <polyline
+        points={polyline}
+        fill="none"
+        stroke="var(--chart-1)"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {points.map((point, index) => (
+        <circle key={point.date} cx={x(index)} cy={y(point.calls)} r="2.5" fill="var(--color-bg-elevated)" stroke="var(--chart-1)">
+          <title>{`${point.date}：${point.calls.toLocaleString()} 次`}</title>
+        </circle>
+      ))}
     </svg>
   );
 }
 
-/* ── SVG 环形图 ──────────────────────────────────────────────────────── */
-function DonutChart() {
-  const cx = 120, cy = 110, r = 78, rin = 50;
-  const total = MODEL_DIST.reduce((s, d) => s + d.val, 0);
-  let ang = -Math.PI / 2;
-
-  const pt = (a: number, rad: number) => [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad];
-
+function Distribution({ slices }: { slices: DashboardModelSlice[] }) {
+  const total = slices.reduce((sum, slice) => sum + slice.calls, 0);
+  let offset = 0;
   return (
-    <svg viewBox="0 0 240 240" width="100%" height={200} role="img" aria-label="模型调用分布环形图">
-      {MODEL_DIST.map((s) => {
-        const a0 = ang;
-        const a1 = ang + (s.val / total) * Math.PI * 2;
-        ang = a1;
-        const large = a1 - a0 > Math.PI ? 1 : 0;
-        const p0 = pt(a0, r), p1 = pt(a1, r), q0 = pt(a1, rin), q1 = pt(a0, rin);
-        const d = `M${p0[0]} ${p0[1]} A${r} ${r} 0 ${large} 1 ${p1[0]} ${p1[1]} L${q0[0]} ${q0[1]} A${rin} ${rin} 0 ${large} 0 ${q1[0]} ${q1[1]} Z`;
-        return <path key={s.name} d={d} fill={`var(${s.col})`} />;
-      })}
-      <text className={styles.donutCenter} x={cx} y={cy - 2} textAnchor="middle" fontSize={26}>
-        1.28M
-      </text>
-      <text className={styles.donutCenterSub} x={cx} y={cy + 18} textAnchor="middle" fontSize={11}>
-        本月调用
-      </text>
-    </svg>
+    <div className={styles.distribution}>
+      <div
+        className={styles.donut}
+        aria-label={`近 30 天模型调用分布，共 ${total.toLocaleString()} 次`}
+        role="img"
+        style={{
+          background: slices.length
+            ? `conic-gradient(${slices.map((slice) => {
+                const start = offset;
+                offset += slice.share;
+                return `var(${slice.color}) ${start}% ${offset}%`;
+              }).join(', ')})`
+            : 'var(--color-surface-sunken)',
+        }}
+      >
+        <div>
+          <strong>{total.toLocaleString()}</strong>
+          <span>次调用</span>
+        </div>
+      </div>
+      <div className={styles.modelLegend}>
+        {slices.map((slice) => (
+          <div key={slice.name}>
+            <i style={{ background: `var(${slice.color})` }} />
+            <span title={slice.name}>{slice.name}</span>
+            <b>{slice.share}%</b>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
-/* ── SVG 分组柱状图 ──────────────────────────────────────────────────── */
-function LatencyBars() {
-  const W = 720, H = 240;
-  const pad = { l: 48, r: 18, t: 14, b: 34 };
-  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
-  const max = 1100;
-  const gw = iw / LATENCY_BY_MODEL.length, bw = 18;
-
+function LatencyBars({ samples }: { samples: DashboardLatencySample[] }) {
+  const max = Math.max(1, ...samples.map((sample) => sample.averageMs));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="模型延迟分布柱状图">
-      {[0, 1, 2, 3, 4].map((t) => {
-        const v = (max * t) / 4;
-        const y = pad.t + ih - (v / max) * ih;
-        return (
-          <g key={t}>
-            <line x1={pad.l} y1={y} x2={W - pad.r} y2={y} stroke="var(--chart-grid)" strokeWidth={1} />
-            <text className={styles.axTxt} x={pad.l - 8} y={y + 3} textAnchor="end">
-              {v}
-            </text>
-          </g>
-        );
-      })}
-      {LATENCY_BY_MODEL.map((r, i) => {
-        const cx2 = pad.l + gw * i + gw / 2;
-        const h50 = (r.p50 / max) * ih;
-        const h95 = (r.p95 / max) * ih;
-        return (
-          <g key={r.m}>
-            <rect x={cx2 - bw - 3} y={pad.t + ih - h50} width={bw} height={h50} rx={3} fill="var(--chart-1)" />
-            <rect x={cx2 + 3} y={pad.t + ih - h95} width={bw} height={h95} rx={3} fill="var(--chart-4)" />
-            <text className={styles.axTxt} x={cx2} y={H - 10} textAnchor="middle">
-              {r.m}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div className={styles.latencyList}>
+      {samples.map((sample) => (
+        <div className={styles.latencyRow} key={sample.model}>
+          <div className={styles.latencyMeta}>
+            <span title={sample.model}>{sample.model}</span>
+            <b>{sample.averageMs.toLocaleString()} ms</b>
+          </div>
+          <div className={styles.latencyTrack} aria-hidden="true">
+            <i style={{ width: `${Math.max(3, (sample.averageMs / max) * 100)}%` }} />
+          </div>
+          <small>{sample.samples} 个最近样本</small>
+        </div>
+      ))}
+    </div>
   );
 }
 
-/**
- * DashboardPage — 仪表盘（S6 console/dashboard.html 工程化）。
- *
- * KPI 顶行（本月调用量/消费/余额/累计请求）+ 30 天趋势 + 模型分布环形图 +
- * P50/P95 延迟柱状图 + 最近调用记录表。
- * 客户端零泄露：仅本人维度调用/消费/余额，无成本/利润/上游B/供应商。
- */
+function DashboardSkeleton() {
+  return (
+    <div className={styles.loading} aria-label="正在加载仪表盘">
+      <div className={styles.loadingKpis}>{Array.from({ length: 4 }, (_, index) => <i key={index} />)}</div>
+      <div className={styles.loadingPanels}><i /><i /></div>
+      <i className={styles.loadingTable} />
+    </div>
+  );
+}
+
 export function DashboardPage() {
-  const kpi = useKpi();
+  const dashboard = useDashboard();
+  const data = dashboard.data;
 
   return (
     <AppShell activeId="dashboard" title="仪表盘" crumb={['控制台', '仪表盘']}>
-      {/* KPI 顶行 */}
-      <section className={styles.kpiRow}>
-        <div className={`${styles.kpi} nx-fade`}>
-          <div className={styles.kpiLabel}>本月调用量</div>
-          <div className={styles.kpiVal}>{kpi.data?.monthCalls?.toLocaleString() ?? '…'}</div>
-        </div>
-        <div className={`${styles.kpi} nx-fade`}>
-          <div className={styles.kpiLabel}>本月消费</div>
-          <div className={styles.kpiVal}>{kpi.data?.monthSpendUsd ?? '…'}</div>
-        </div>
-        <div className={`${styles.kpi} nx-fade`}>
-          <div className={styles.kpiLabel}>当前余额</div>
-          <div className={styles.kpiVal}>{kpi.data?.balanceUsd ?? '…'}</div>
-        </div>
-        <div className={`${styles.kpi} nx-fade`}>
-          <div className={styles.kpiLabel}>累计请求</div>
-          <div className={styles.kpiVal}>{kpi.data?.totalRequests?.toLocaleString() ?? '…'}</div>
-        </div>
-      </section>
+      {dashboard.isLoading ? <DashboardSkeleton /> : null}
+      {dashboard.isError ? (
+        <section className={styles.statePanel} role="alert">
+          <h2>仪表盘暂时无法加载</h2>
+          <p>账户或用量服务未返回数据，请稍后重试。</p>
+          <button className="btn btn-sec" type="button" onClick={() => dashboard.refetch()}>重试</button>
+        </section>
+      ) : null}
+      {data ? (
+        <>
+          <section className={styles.kpiRow} aria-label="账户用量概览">
+            <div className={styles.kpi}><span>{data.periodLabel}调用</span><strong>{data.periodCalls.toLocaleString()}</strong></div>
+            <div className={styles.kpi}><span>{data.periodLabel}消费</span><strong>{data.periodSpendUsd}</strong></div>
+            <div className={styles.kpi}><span>当前余额</span><strong>{data.balanceUsd}</strong></div>
+            <div className={styles.kpi}><span>累计请求</span><strong>{data.totalRequests.toLocaleString()}</strong></div>
+          </section>
 
-      {/* 图表：趋势 + 环形 */}
-      <section className={styles.chartGrid}>
-        <div className={`${styles.chartCard} nx-fade`}>
-          <div className={styles.chartHead}>
-            <div>
-              <h3 className={styles.chartTitle}>近 30 天调用量趋势</h3>
-              <div className={styles.chartSub}>单位：千次调用 · 按日聚合</div>
-            </div>
-          </div>
-          <TrendChart />
-        </div>
-        <div className={`${styles.chartCard} nx-fade`}>
-          <div className={styles.chartHead}>
-            <div>
-              <h3 className={styles.chartTitle}>模型调用分布</h3>
-              <div className={styles.chartSub}>本月按模型占比</div>
-            </div>
-          </div>
-          <DonutChart />
-          <div className={styles.legend}>
-            {MODEL_DIST.map((s) => (
-              <span key={s.name}>
-                <i style={{ background: `var(${s.col})` }} />
-                {s.name} {s.val}%
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
+          <section className={styles.chartGrid}>
+            <article className={styles.panel}>
+              <header><div><h2>每日调用趋势</h2><p>{data.periodLabel}，按真实请求数聚合</p></div></header>
+              {data.periodCalls > 0 ? <TrendChart points={data.trend} /> : <div className={styles.emptyChart}>这段时间还没有调用记录</div>}
+            </article>
+            <article className={styles.panel}>
+              <header><div><h2>模型调用分布</h2><p>仅展示对外公开模型名称</p></div></header>
+              {data.modelDistribution.length ? <Distribution slices={data.modelDistribution} /> : <div className={styles.emptyChart}>暂无模型用量数据</div>}
+            </article>
+          </section>
 
-      {/* P50/P95 延迟 */}
-      <section className={styles.chartGrid} style={{ gridTemplateColumns: '1fr' }}>
-        <div className={`${styles.chartCard} nx-fade`}>
-          <div className={styles.chartHead}>
-            <div>
-              <h3 className={styles.chartTitle}>P50 / P95 延迟分布（按模型）</h3>
-              <div className={styles.chartSub}>单位：毫秒 · 近 7 天</div>
-            </div>
-            <div className={styles.legend}>
-              <span>
-                <i style={{ background: 'var(--chart-1)' }} />
-                P50
-              </span>
-              <span>
-                <i style={{ background: 'var(--chart-4)' }} />
-                P95
-              </span>
-            </div>
-          </div>
-          <LatencyBars />
-        </div>
-      </section>
+          <section className={styles.panel}>
+            <header className={styles.panelHeader}>
+              <div><h2>最近观测延迟</h2><p>按最近调用样本计算平均值，不代表全量分位数</p></div>
+            </header>
+            {data.latencySamples.length ? <LatencyBars samples={data.latencySamples} /> : <div className={styles.emptyChart}>暂无可用延迟样本</div>}
+          </section>
 
-      {/* 最近调用记录 */}
-      <section className={`${styles.tableCard} nx-fade`}>
-        <div className={styles.thBar}>
-          <h3 className={styles.chartTitle}>最近调用记录</h3>
-          <Link className={styles.btnLink} href="/usage">
-            查看全部用量
-          </Link>
-        </div>
-        <div className={styles.tableWrap}>
-          <table>
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>模型</th>
-                <th>Tokens</th>
-                <th>费用</th>
-                <th>延迟</th>
-                <th>状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {RECENT.map((r, i) => (
-                <tr key={i}>
-                  <td className="mono-num">{r.time}</td>
-                  <td>{r.model}</td>
-                  <td className="mono-num">{r.tokens}</td>
-                  <td className="mono-num">{r.fee}</td>
-                  <td className="mono-num">{r.ms}</td>
-                  <td>
-                    <span className={`badge ${r.ok ? 'b-suc' : 'b-dan'}`}>
-                      <span className="dot" style={{ background: `var(${r.ok ? '--color-success' : '--color-danger'})` }} />
-                      {r.ok ? '成功' : '失败'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+          <section className={styles.tablePanel}>
+            <header className={styles.tableHeader}><h2>最近调用</h2><Link href="/usage">查看全部用量</Link></header>
+            {data.recentCalls.length ? (
+              <div className={styles.tableWrap}>
+                <table>
+                  <thead><tr><th>时间</th><th>模型</th><th>Tokens</th><th>费用</th><th>延迟</th><th>状态</th></tr></thead>
+                  <tbody>
+                    {data.recentCalls.map((call) => (
+                      <tr key={`${call.id}-${call.time}`}>
+                        <td className="mono-num">{call.time}</td>
+                        <td className={styles.modelName}>{call.model}</td>
+                        <td className="mono-num">{call.tokens.toLocaleString()}</td>
+                        <td className="mono-num">{call.feeUsd}</td>
+                        <td className="mono-num">{call.latencyMs === null ? '—' : `${call.latencyMs.toLocaleString()} ms`}</td>
+                        <td><span className={`badge ${call.ok ? 'b-suc' : 'b-dan'}`}>{call.ok ? '成功' : '失败'}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <div className={styles.emptyTable}>暂无调用记录。你可以先在 Web Chat 发起一次对话。</div>}
+          </section>
+        </>
+      ) : null}
     </AppShell>
   );
 }

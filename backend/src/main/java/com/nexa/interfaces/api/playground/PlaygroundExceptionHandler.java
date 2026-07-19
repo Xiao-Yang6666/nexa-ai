@@ -3,6 +3,8 @@ package com.nexa.interfaces.api.playground;
 import com.nexa.domain.kernel.HttpAwareDomainException;
 import com.nexa.domain.playground.exception.InvalidPlaygroundRequestException;
 import com.nexa.domain.playground.exception.PlaygroundAccessDeniedException;
+import com.nexa.domain.relay.exception.InsufficientQuotaException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,6 +24,11 @@ import java.util.Map;
  */
 @RestControllerAdvice(assignableTypes = PlaygroundController.class)
 public class PlaygroundExceptionHandler {
+
+    @ExceptionHandler(InsufficientQuotaException.class)
+    public ResponseEntity<Map<String, Object>> handleInsufficientQuota(InsufficientQuotaException e) {
+        return toError(e.httpStatus(), "insufficient_quota", e.getMessage(), e.code());
+    }
 
     /**
      * 禁用 access token（F-4038 安全闸）→ 403 ErrorCodeAccessDenied。
@@ -62,6 +69,10 @@ public class PlaygroundExceptionHandler {
         if (code != null) {
             error.put("code", code);
         }
-        return ResponseEntity.status(status).body(Map.of("error", error));
+        // 流式客户端会发送 Accept: text/event-stream；首字节前错误仍必须明确协商为 JSON，
+        // 否则 Spring 找不到能把 Map 写成 SSE 的 converter，最终只返回空错误响应。
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("error", error));
     }
 }

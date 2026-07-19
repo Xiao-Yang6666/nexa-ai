@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import type { ModelCardVM } from '../model/model.model';
-import { VendorAvatar } from './VendorAvatar';
-import { fmtPrice } from './ModelCard';
+import { fmtRatio } from './ModelCard';
 import styles from './ModelsPage.module.css';
 
 export interface ModelDetailDrawerProps {
@@ -15,20 +14,57 @@ export interface ModelDetailDrawerProps {
 
 /**
  * ModelDetailDrawer — 模型详情右侧抽屉。
- * 分组价格对比表（各可用分组的倍率与售价）/ 规格 / 能力标签。
+ * 可见分组计费倍率与公开接口字段。
  * Esc 关闭、遮罩点击关闭。零泄露：只渲染 VM 白名单字段。
  */
 export function ModelDetailDrawer({ model, onClose }: ModelDetailDrawerProps) {
   const open = model != null;
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusFrame = requestAnimationFrame(() => closeRef.current?.focus());
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !dialogRef.current.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   return (
     <div
@@ -37,6 +73,7 @@ export function ModelDetailDrawer({ model, onClose }: ModelDetailDrawerProps) {
       onClick={onClose}
     >
       <aside
+        ref={dialogRef}
         className={`${styles.drawer} ${open ? styles.drawerOpen : ''}`}
         role="dialog"
         aria-modal="true"
@@ -46,14 +83,15 @@ export function ModelDetailDrawer({ model, onClose }: ModelDetailDrawerProps) {
         {model ? (
           <>
             <div className={styles.dwHead}>
-              <VendorAvatar vendor={model.vendor} size="lg" />
+              <span className={`${styles.modelGlyph} ${styles.modelGlyphLg}`} aria-hidden="true">AI</span>
               <div className={styles.dwTtl}>
                 <h2>{model.displayName || model.modelName}</h2>
                 <div className={styles.vd}>
-                  {model.vendor} · <span className={styles.dwModelId}>{model.modelName}</span>
+                  <span className={styles.dwModelId}>{model.modelName}</span>
                 </div>
               </div>
               <button
+                ref={closeRef}
                 type="button"
                 className={styles.dwClose}
                 aria-label="关闭详情"
@@ -73,66 +111,63 @@ export function ModelDetailDrawer({ model, onClose }: ModelDetailDrawerProps) {
                 </section>
               ) : null}
               <section>
-                <h3 className={styles.dwSecT}>分组价格</h3>
+                <h3 className={styles.dwSecT}>计费倍率</h3>
                 {model.groups.length > 0 ? (
                   <div className={styles.groupTable}>
                     <div className={`${styles.gtRow} ${styles.gtHead}`}>
                       <span className={styles.gtName}>分组</span>
                       <span className={styles.gtRatio}>倍率</span>
-                      <span className={styles.gtPrice}>价格 /1M</span>
                     </div>
                     {model.groups.map((g) => (
                       <div key={g.code || g.name} className={styles.gtRow}>
-                        <span className={styles.gtName}>{g.name}</span>
-                        <span className={styles.gtRatio}>×{g.ratio}</span>
-                        <span className={styles.gtPrice}>
-                          {g.price != null ? `$${fmtPrice(g.price)}` : '—'}
-                        </span>
+                        <span className={styles.gtName}>{g.name || g.code}</span>
+                        <span className={styles.gtRatio}>×{fmtRatio(g.ratio)}</span>
                       </div>
                     ))}
-                    <div className={styles.pcUnit}>
-                      单位：USD / 1M tokens · 登录后按会员等级享折后价
-                    </div>
                   </div>
-                ) : model.basePrice != null ? (
-                  <div className={styles.priceCard}>
+                ) : model.basePriceRatio != null ? (
+                  <div className={styles.ratioCard}>
                     <div className={styles.pcRow}>
-                      <span className={styles.lab}>基准价</span>
-                      <span className={styles.nexa}>${fmtPrice(model.basePrice)}</span>
-                    </div>
-                    <div className={styles.pcUnit}>
-                      单位：USD / 1M tokens · 登录后按会员等级享折后价
+                      <span className={styles.lab}>基础倍率</span>
+                      <span className={styles.nexa}>×{fmtRatio(model.basePriceRatio)}</span>
                     </div>
                   </div>
                 ) : (
-                  <div className={`${styles.priceCard} ${styles.priceCardNa}`}>
+                  <div className={`${styles.ratioCard} ${styles.ratioCardNa}`}>
                     <div className={styles.pcNa}>
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="12" r="9" />
                         <path d="M12 8v5" />
                         <path d="M12 16h.01" />
                       </svg>
-                      该模型实时单价以控制台计费页为准。
+                      暂无公开计费倍率。
                     </div>
                   </div>
                 )}
+                <div className={styles.pcUnit}>
+                  倍率不是 USD 单价，最终用量与计费结果以调用日志为准。
+                </div>
               </section>
 
               <section>
-                <h3 className={styles.dwSecT}>规格</h3>
+                <h3 className={styles.dwSecT}>公开信息</h3>
                 <div>
                   <div className={styles.specRow}>
-                    <span className={styles.sk}>上下文长度</span>
-                    <span className={styles.sv}>{model.ctx}</span>
+                    <span className={styles.sk}>对外模型名</span>
+                    <span className={styles.sv}>{model.modelName}</span>
                   </div>
-                  <div className={styles.specRow}>
-                    <span className={styles.sk}>能力</span>
-                    <span className={styles.sv}>{model.capabilityText}</span>
-                  </div>
-                  <div className={styles.specRow}>
-                    <span className={styles.sk}>厂商</span>
-                    <span className={styles.sv}>{model.vendor}</span>
-                  </div>
+                  {model.supportedEndpoint ? (
+                    <div className={styles.specRow}>
+                      <span className={styles.sk}>支持端点</span>
+                      <span className={styles.sv}>{model.supportedEndpoint}</span>
+                    </div>
+                  ) : null}
+                  {model.basePriceRatio != null ? (
+                    <div className={styles.specRow}>
+                      <span className={styles.sk}>基础倍率</span>
+                      <span className={styles.sv}>×{fmtRatio(model.basePriceRatio)}</span>
+                    </div>
+                  ) : null}
                   {model.cacheRatio != null ? (
                     <div className={styles.specRow}>
                       <span className={styles.sk}>缓存命中倍率</span>
@@ -142,27 +177,6 @@ export function ModelDetailDrawer({ model, onClose }: ModelDetailDrawerProps) {
                 </div>
               </section>
 
-              {model.tags.length ? (
-                <section>
-                  <h3 className={styles.dwSecT}>能力标签</h3>
-                  <div className={styles.dwTags}>
-                    {model.tags.map((t) => (
-                      <span key={t} className={styles.tag}>
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              <div className={styles.note}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 11v5" />
-                  <path d="M12 8h.01" />
-                </svg>
-                价格为基准价示意，实际计费以控制台实时报价为准。
-              </div>
             </div>
 
             <div className={styles.dwFoot}>

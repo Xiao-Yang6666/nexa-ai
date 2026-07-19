@@ -2,6 +2,7 @@ package com.nexa.application.relay;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexa.application.billing.port.UserQuotaAccount;
+import com.nexa.domain.billing.vo.Quota;
 import com.nexa.domain.model.repository.PublicModelRepository;
 import com.nexa.domain.relay.model.RelayLog;
 import com.nexa.domain.relay.port.UpstreamHttpPort;
@@ -58,6 +59,7 @@ class RelayForwardUseCaseStreamTest {
         KeyLimitGuard keyLimitGuard = mock(KeyLimitGuard.class);
         PublicModelRepository publicModelRepo = mock(PublicModelRepository.class);
         userQuotaAccount = mock(UserQuotaAccount.class);
+        when(userQuotaAccount.balanceOf(anyLong())).thenReturn(Quota.of(1_000L));
         tokenRepository = mock(TokenRepository.class);
 
         when(l1Repo.findTargetByAlias(any(), anyString())).thenReturn(Optional.empty());
@@ -213,6 +215,20 @@ class RelayForwardUseCaseStreamTest {
         assertEquals(5, consume.promptTokens());
         assertEquals(2, consume.completionTokens());
         assertTrue(consume.useTime() >= 10, "partial stream log must record delivered latency");
+    }
+
+    @Test
+    void zeroBalanceIsRejectedBeforeStartingUpstreamStream() {
+        when(userQuotaAccount.balanceOf(auth.userId())).thenReturn(Quota.ZERO);
+
+        ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.nexa.domain.relay.exception.InsufficientQuotaException.class,
+                () -> useCase.forwardStream(PATH, BODY, auth, sink));
+
+        assertEquals(0, sink.size());
+        verify(upstreamHttpPort, org.mockito.Mockito.never()).stream(any(), any());
+        verify(userQuotaAccount, org.mockito.Mockito.never()).recordConsumption(anyLong(), any());
     }
 }
 

@@ -16,7 +16,7 @@ export interface Token {
   cls?: string;
 }
 
-const PLACEHOLDER = /\$[A-Z_][A-Z0-9_]*|sk-nexa-\.{3}|sk-nex\.{3}xxxx/;
+const PLACEHOLDER = /\$[A-Z_][A-Z0-9_]*|sk-\.{3}[A-Za-z0-9_-]*/;
 
 /**
  * 把一行代码切成 token。按优先级：注释 > 字符串 > 占位变量 > 数字 > 关键字 > 函数名。

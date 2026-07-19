@@ -3,27 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { PageHead, Accent } from '@/features/marketing';
-import { vendorIcon } from '@/features/model';
 import { useRankings, PERIODS, type RankingPeriod, type RankingRowVM } from '../model/ranking.model';
 import styles from './RankingPage.module.css';
-
-/** 厂商图标内容（官方 SVG path 或首字母占位），承托框样式由父 .vico 提供。 */
-function VendorMark({ vendor }: { vendor: string }) {
-  const icon = vendorIcon(vendor);
-  if (!icon.placeholder && icon.path) {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d={icon.path} />
-      </svg>
-    );
-  }
-  return <span className={styles.ltr}>{icon.letter ?? vendor.charAt(0)}</span>;
-}
-
-/** 厂商品牌色（取 vendorIcon 的 colorVar token，未命中回退 hd-mint）。 */
-function vc(vendor: string): string {
-  return vendorIcon(vendor).colorVar ?? 'var(--hd-mint)';
-}
 
 /**
  * RankingPage — 模型用量排行榜（真实 /api/rankings 用量快照）。
@@ -32,8 +13,7 @@ function vc(vendor: string): string {
  * （售价 quota 口径换算 USD）。数据来自 features/ranking/model 的 useRankings（后端日志聚合）。
  * 零泄露：只展示对外名 A 与聚合用量，不含成本 B/利润/供应商。
  *
- * 注：本期只做用量榜。综合/性价比/最快响应三榜及官方价对比涉及人工策划数据（能力分/速度/竞品价），
- * 运行时无法测得，本期暂不做——详见 ranking.model.ts 顶部 TODO(ranking-multidim)。
+ * 当前只展示后端调用日志能够聚合出的用量榜。
  */
 export function RankingPage() {
   const [period, setPeriod] = useState<RankingPeriod>('week');
@@ -48,12 +28,11 @@ export function RankingPage() {
   return (
     <main className={styles.page}>
       <PageHead
-        pill="实时榜单 · 真实调用用量"
+        pill="按周期统计 · 调用日志聚合"
         title={<>模型<Accent>排行榜</Accent></>}
         lead={
           <>
-            按经 Nexa 网关的真实调用用量排序，一眼看出当下最受欢迎的模型。所有模型均经 Nexa
-            统一接入，相比官方价省到位。
+            按所选周期聚合网关调用日志，展示各模型的实际调用用量。
           </>
         }
       />
@@ -168,27 +147,16 @@ function RankingBody({
               <div
                 key={m.modelName}
                 className={styles.row}
-                style={{ '--vc': vc(m.vendor) } as React.CSSProperties}
               >
                 <div className={styles.rk}>{m.rank}</div>
-                <div className={styles.vico}>
-                  <VendorMark vendor={m.vendor} />
-                </div>
                 <div className={styles.nm}>
                   <p className={styles.mname}>{m.modelName}</p>
-                  <p className={styles.mvendor}>
-                    {m.vendor}
-                    {m.ctx && m.ctx !== '—' ? ` · ${m.ctx}` : ''}
-                  </p>
                 </div>
                 <div className={styles.barCell}>
                   <span className={styles.bval}>用量：{m.usedUsdLabel}</span>
                   <span className={styles.bar}>
                     <i style={{ width: `${pct}%` }} />
                   </span>
-                </div>
-                <div className={styles.priceCell}>
-                  <span className={styles.nexaPrice}>{m.usedUsdLabel}</span>
                 </div>
                 <div className={styles.act}>
                   <Link className={`${styles.btn} ${styles.glass} ${styles.btnSm}`} href="/register">
@@ -223,11 +191,11 @@ function PodiumCard({ model: m, rank }: { model: RankingRowVM; rank: number }) {
       ? 'var(--color-warning)'
       : rank === 2
         ? 'color-mix(in oklch, var(--hd-text) 62%, transparent)'
-        : 'color-mix(in oklch, var(--v-mistral) 70%, transparent)';
+        : 'color-mix(in oklch, var(--chart-4) 70%, transparent)';
   return (
     <div
       className={`${styles.pod} ${styles[`p${rank}`]}`}
-      style={{ '--pod-accent': accent, '--vc': vc(m.vendor) } as React.CSSProperties}
+      style={{ '--pod-accent': accent } as React.CSSProperties}
     >
       {rank === 1 ? (
         <span className={styles.crown} aria-hidden="true">
@@ -237,14 +205,7 @@ function PodiumCard({ model: m, rank }: { model: RankingRowVM; rank: number }) {
         </span>
       ) : null}
       <div className={styles.rankBadge}>{rank}</div>
-      <div className={styles.vico}>
-        <VendorMark vendor={m.vendor} />
-      </div>
       <p className={styles.mname}>{m.modelName}</p>
-      <p className={styles.mvendor}>
-        {m.vendor}
-        {m.ctx && m.ctx !== '—' ? ` · ${m.ctx}` : ''}
-      </p>
       <div className={styles.metric}>{m.usedUsdLabel}</div>
       <div className={styles.metricL}>本期用量</div>
     </div>

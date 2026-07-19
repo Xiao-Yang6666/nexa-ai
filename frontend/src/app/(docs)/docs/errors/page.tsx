@@ -1,102 +1,94 @@
 import type { Metadata } from 'next';
 import {
-  Breadcrumb, Callout, CodeBlock, DocsShell, H2,
-  InlineLink, Lede, PageTitle, DocTable, Section,
+  Breadcrumb,
+  Callout,
+  CodeBlock,
+  DocsShell,
+  DocTable,
+  H2,
+  Lede,
+  PageTitle,
+  Section,
 } from '@/features/docs';
 import type { CodePane, TocItem } from '@/features/docs';
 
 export const metadata: Metadata = {
-  title: '错误码参考 · Nexa·AI 文档',
-  description: '错误响应结构、HTTP 状态码与业务错误码大全。帮你实现健壮的错误处理逻辑。',
+  title: '错误响应 · Nexa·AI 文档',
+  description: 'Nexa·AI Relay 的本地错误信封、API Key 认证失败和客户端处理边界。',
 };
 
 const TOC: TocItem[] = [
-  { id: 'overview', label: '概览', level: 2 },
-  { id: 'structure', label: '错误结构', level: 2 },
-  { id: 'http', label: 'HTTP 状态码', level: 2 },
-  { id: 'codes', label: '业务错误码', level: 2 },
+  { id: 'relay-envelope', label: 'Relay 错误信封', level: 2 },
+  { id: 'auth-envelope', label: '认证失败', level: 2 },
+  { id: 'statuses', label: '常见状态', level: 2 },
   { id: 'handling', label: '处理建议', level: 2 },
 ];
 
-const ERR_JSON: CodePane[] = [{ lang: 'json', label: '错误响应 JSON', code: `{
+const RELAY_ERROR: CodePane[] = [
+  {
+    lang: 'json',
+    label: 'Relay 本地错误',
+    code: `{
   "error": {
-    "message": "You exceeded your current quota, please check your plan and billing details.",
-    "type": "insufficient_quota",
-    "code": "insufficient_quota",
-    "param": null
+    "type": "invalid_request_error",
+    "message": "model is required",
+    "code": "INVALID_RELAY_PARAMETER"
   }
-}` }];
+}`,
+  },
+];
 
-/** HTTP 状态徽章（用 .badge .b-dan / .b-warn 继承设计系统样式）。 */
-function StatusBadge({ code, variant }: { code: number; variant: 'danger' | 'warning' }) {
-  return <span className={`badge b-${variant === 'danger' ? 'dan' : 'warn'}`}>{code}</span>;
-}
+const AUTH_ERROR: CodePane[] = [
+  {
+    lang: 'json',
+    label: '401 认证失败',
+    code: `{
+  "success": false,
+  "message": "invalid api key",
+  "data": null
+}`,
+  },
+];
 
-/** /docs/errors：错误码参考页。 */
 export default function Page() {
   return (
     <DocsShell toc={TOC}>
-      <Breadcrumb group="运行约定" page="错误码参考" />
-      <PageTitle>错误码参考</PageTitle>
+      <Breadcrumb group="运行约定" page="错误响应" />
+      <PageTitle>错误响应</PageTitle>
       <Lede>
-        Nexa·AI 沿用标准 HTTP 状态码语义，并在响应体中返回结构化的错误对象。本页列出全部状态码、业务错误码及其常见原因与处理建议，帮助你在客户端实现健壮的错误处理。
+        Relay 本地校验与路由错误使用结构化信封；API Key 认证失败使用统一 401 信封。
+        非流式上游响应可能保留上游状态与正文，客户端需要同时检查 HTTP 状态。
       </Lede>
 
       <Section>
-        <H2 id="overview">概览</H2>
+        <H2 id="relay-envelope">Relay 错误信封</H2>
         <p>
-          所有错误响应均以非 2xx 的 HTTP 状态码返回，响应体为统一的 JSON 结构。状态码大类含义如下：<code>2xx</code>{' '}
-          成功；<code>4xx</code> 客户端错误（请求本身有问题，重试通常无效，需修正后再发）；<code>5xx</code>{' '}
-          服务端错误（网关或上游临时故障，可按退避策略重试）。
+          网关自身产生的 Relay 错误通常位于 <code>error</code> 对象中。
+          <code>type</code> 表示错误类别，<code>message</code> 提供可读说明，
+          <code>code</code> 在该错误有领域代码时返回。
         </p>
+        <CodeBlock panes={RELAY_ERROR} />
       </Section>
 
       <Section>
-        <H2 id="structure">错误结构</H2>
+        <H2 id="auth-envelope">认证失败</H2>
         <p>
-          错误响应体始终包含一个 <code>error</code> 对象，字段含义：<code>message</code>{' '}
-          人类可读的描述；<code>type</code> 错误大类；<code>code</code> 机器可读的业务错误码；<code>param</code>{' '}
-          触发错误的具体参数（若适用）。
+          Key 缺失、无效、禁用、过期或无可用额度时，认证过滤器返回 <code>401</code>。
+          为避免泄露 Key 状态，响应不会区分具体原因。
         </p>
-        <CodeBlock panes={ERR_JSON} />
+        <CodeBlock panes={AUTH_ERROR} />
       </Section>
 
       <Section>
-        <H2 id="http">HTTP 状态码</H2>
-        <p>下表覆盖网关可能返回的全部 HTTP 状态码及其典型语义：</p>
+        <H2 id="statuses">常见状态</H2>
         <DocTable
-          head={['状态', '含义', '常见原因', '处理建议']}
+          head={['状态', '已验证的本地语义', '建议']}
           rows={[
-            [<StatusBadge key="b" code={400} variant="danger" />, 'Bad Request', '请求体非法、缺必填字段、参数取值越界。', <span key="d">检查 <code>error.param</code> 指出的字段并修正后重发。</span>],
-            [<StatusBadge key="b" code={401} variant="danger" />, 'Unauthorized', '缺少 / 无效 / 已撤销的 API Key。', <span key="d">核对 <code>Authorization</code> 头与 Key 是否仍有效。</span>],
-            [<StatusBadge key="b" code={403} variant="danger" />, 'Forbidden', 'Key 无该模型 / 该接口的访问权限。', '在控制台为分组授予对应模型权限。'],
-            [<StatusBadge key="b" code={404} variant="danger" />, 'Not Found', '端点路径错误，或模型 ID 不存在。', <span key="d">核对 URL 与 <code>model</code>，参见 <InlineLink href="/docs/models">模型列表</InlineLink>。</span>],
-            [<StatusBadge key="b" code={429} variant="warning" />, 'Too Many Requests', '触发 RPM / TPM 限流，或额度已用尽。', <span key="d">读取 <code>Retry-After</code> 退避重试，见 <InlineLink href="/docs/rate-limits">限流说明</InlineLink>。</span>],
-            [<StatusBadge key="b" code={500} variant="warning" />, 'Internal Server Error', '网关内部异常。', '指数退避重试；持续出现请联系支持。'],
-            [<StatusBadge key="b" code={502} variant="warning" />, 'Bad Gateway', '上游模型供应商返回了无效响应。', '稍后退避重试，或切换备用模型。'],
-            [<StatusBadge key="b" code={503} variant="warning" />, 'Service Unavailable', '上游过载或维护中，暂时不可用。', <span key="d">按 <code>Retry-After</code> 退避重试。</span>],
-          ]}
-        />
-      </Section>
-
-      <Section>
-        <H2 id="codes">业务错误码</H2>
-        <p>
-          <code>error.code</code> 提供比 HTTP 状态码更细的机器可读分类，便于在代码中做精准分支处理：
-        </p>
-        <DocTable
-          head={['状态', 'error.code', '含义', '处理建议']}
-          rows={[
-            [<StatusBadge key="b" code={401} variant="danger" />, <code key="c" className="pn">invalid_api_key</code>, '提供的 API Key 无效或格式错误。', '重新生成 Key 并更新环境变量。'],
-            [<StatusBadge key="b" code={403} variant="danger" />, <code key="c" className="pn">model_access_denied</code>, '当前 Key 未被授权访问该模型。', '在分组权限中开启该模型。'],
-            [<StatusBadge key="b" code={404} variant="danger" />, <code key="c" className="pn">model_not_found</code>, <span key="m">请求的 <code>model</code> 不存在或已下线。</span>, <span key="d">改用 <InlineLink href="/docs/models">模型列表</InlineLink> 中的有效 ID。</span>],
-            [<StatusBadge key="b" code={400} variant="danger" />, <code key="c" className="pn">invalid_request_error</code>, '请求结构或字段取值不合法。', <span key="d">依据 <code>message</code> 与 <code>param</code> 修正。</span>],
-            [<StatusBadge key="b" code={400} variant="danger" />, <code key="c" className="pn">context_length_exceeded</code>, '输入 token 超出模型上下文窗口。', '缩短输入或改用更大上下文的模型。'],
-            [<StatusBadge key="b" code={400} variant="danger" />, <code key="c" className="pn">content_policy_violation</code>, '提示词或输出触发内容安全策略。', '调整内容后重试。'],
-            [<StatusBadge key="b" code={429} variant="warning" />, <code key="c" className="pn">rate_limit_exceeded</code>, '超出每分钟请求或 token 速率上限。', <span key="d">按 <code>Retry-After</code> 退避，降低并发。</span>],
-            [<StatusBadge key="b" code={429} variant="warning" />, <code key="c" className="pn">insufficient_quota</code>, '账户额度已用尽或欠费。', '前往控制台充值或调整套餐。'],
-            [<StatusBadge key="b" code={502} variant="warning" />, <code key="c" className="pn">upstream_error</code>, '上游供应商返回错误。', '退避重试，或在请求中指定备用模型。'],
-            [<StatusBadge key="b" code={503} variant="warning" />, <code key="c" className="pn">engine_overloaded</code>, '上游引擎当前过载。', '稍后重试或降低请求频率。'],
+            [<code key="400">400</code>, '请求 JSON、model 或必填字段无效。', '修正请求后再发送。'],
+            [<code key="401">401</code>, 'API Key 未通过有效性检查。', '检查服务端环境变量与控制台 Key 状态。'],
+            [<code key="403">403</code>, 'Key 的模型/端点限制或分组授权拒绝调用。', '核对 Key 与分组授权。'],
+            [<code key="502">502</code>, '上游请求失败并由网关转换为上游错误。', '采用有上限的退避重试，并记录请求上下文。'],
+            [<code key="503">503</code>, '当前没有满足条件的可调度账号。', '稍后重试或联系运营人员检查供应账号。'],
           ]}
         />
       </Section>
@@ -104,16 +96,14 @@ export default function Page() {
       <Section>
         <H2 id="handling">处理建议</H2>
         <Callout tone="info">
-          <strong>4xx 不要盲目重试。</strong>除 <code>429</code> 外的客户端错误（<code>400/401/403/404</code>）通常源于请求本身的问题，原样重发只会再次失败。应先依据 <code>error.code</code> 与 <code>message</code> 修正请求，再重新提交。
+          <strong>先看 HTTP 状态，再解析正文。</strong>认证错误与 Relay 错误使用不同信封，
+          上游透传正文也可能不同。客户端应容忍缺少 <code>error.code</code> 的响应。
         </Callout>
-        <Callout tone="warn">
-          <strong>5xx 与 429 才适合重试。</strong>对 <code>429/500/502/503</code> 采用指数退避（含抖动）重试，并尊重响应中的 <code>Retry-After</code> 头；设置最大重试次数以避免雪崩。具体退避策略与示例代码见{' '}
-          <InlineLink href="/docs/rate-limits">限流说明</InlineLink>。
-        </Callout>
-        <Callout tone="info">
-          <strong>始终以 <code>error.code</code> 为分支依据。</strong><code>message</code> 文案可能随版本调整，而 <code>code</code>{' '}
-          是稳定契约。在代码中按 <code>code</code> 做精确匹配，能让错误处理在网关升级后依然可靠。
-        </Callout>
+        <ul>
+          <li>对 400、401、403 先修正请求或授权，不要原样循环重试。</li>
+          <li>对网络错误、502、503 使用指数退避并设置最大重试次数。</li>
+          <li>日志中保留状态码、脱敏后的错误正文和本地请求标识，不要记录 API Key。</li>
+        </ul>
       </Section>
     </DocsShell>
   );

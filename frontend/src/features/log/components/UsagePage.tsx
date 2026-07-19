@@ -204,7 +204,7 @@ export function UsagePage() {
 
   const optionQuery = useMemo<LogSelfQuery>(
     () => ({
-      type: 2,
+      type: 0,
       page: 1,
       page_size: 50,
     }),
@@ -232,16 +232,16 @@ export function UsagePage() {
     if (hasOptionData && fGroup && !groupOptions.includes(fGroup)) setFGroup('');
   }, [fGroup, groupOptions, hasOptionData]);
 
-  // 服务端按 model/group 过滤；状态/关键词在客户端再筛（契约无对应 query）
+  // 服务端按类型/model/group 过滤；关键词在当前返回页内筛选（契约无关键词 query）。
   const query = useMemo<LogSelfQuery>(
     () => ({
-      type: 2, // 仅消费类
+      type: fStatus === 'fail' ? 5 : fStatus === 'ok' ? 2 : 0,
       model_name: selectedModel || undefined,
       group: selectedGroup || undefined,
       page: 1,
       page_size: 50,
     }),
-    [selectedModel, selectedGroup],
+    [fStatus, selectedModel, selectedGroup],
   );
 
   const { data, isLoading, isError, refetch } = useSelfLogs(query);
@@ -273,11 +273,11 @@ export function UsagePage() {
   };
 
   const refresh = () => {
-    if (selectedModel || selectedGroup) {
-      void Promise.all([refetch(), optionLogs.refetch()]);
+    if (selectedModel || selectedGroup || fStatus) {
+      void Promise.all([refetch(), optionLogs.refetch(), stat.refetch()]);
       return;
     }
-    void refetch();
+    void Promise.all([refetch(), stat.refetch()]);
   };
 
   const actions = (
@@ -292,17 +292,25 @@ export function UsagePage() {
       <section className={styles.statRow}>
         <div className={`${styles.stat} nx-fade`}>
           <div className={styles.statLabel}>本期消费</div>
-          <div className={`${styles.statVal} ${styles.ok}`}>{stat.data?.quotaUsd ?? '$0.0000'}</div>
+          <div className={`${styles.statVal} ${styles.ok}`}>
+            {stat.isError ? '—' : stat.isLoading ? '…' : (stat.data?.quotaUsd ?? '$0.0000')}
+          </div>
         </div>
         <div className={`${styles.stat} nx-fade`}>
           <div className={styles.statLabel}>RPM（每分钟请求）</div>
-          <div className={styles.statVal}>{stat.data?.rpm ?? 0}</div>
+          <div className={styles.statVal}>{stat.isError ? '—' : stat.isLoading ? '…' : (stat.data?.rpm ?? 0)}</div>
         </div>
         <div className={`${styles.stat} nx-fade`}>
           <div className={styles.statLabel}>TPM（每分钟 Token）</div>
-          <div className={styles.statVal}>{stat.data?.tpm ?? 0}</div>
+          <div className={styles.statVal}>{stat.isError ? '—' : stat.isLoading ? '…' : (stat.data?.tpm ?? 0)}</div>
         </div>
       </section>
+      {stat.isError ? (
+        <div className={styles.statError} role="alert">
+          用量统计加载失败。
+          <button type="button" onClick={() => stat.refetch()}>重试</button>
+        </div>
+      ) : null}
 
       {/* FilterBar：无「用户」筛选 */}
       <section className={`${styles.filterbar} nx-fade`}>
@@ -396,7 +404,10 @@ export function UsagePage() {
           </table>
         </div>
         <div className={styles.pager}>
-          <span>共 {rows.length} 条</span>
+          <span>
+            当前返回页显示 {rows.length} 条，接口匹配 {data?.total ?? 0} 条
+            {(data?.total ?? 0) > 50 ? '；仅展示前 50 条' : ''}
+          </span>
         </div>
       </section>
     </AppShell>

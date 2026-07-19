@@ -45,7 +45,7 @@ export function getAdminLogs(query: AdminLogQuery = {}): Promise<AdminLogPage> {
       channel: query.channel,
       group: query.group,
       request_id: query.request_id,
-      page: query.page,
+      p: query.page,
       page_size: query.page_size,
     },
   });
@@ -85,7 +85,7 @@ export function getSelfLogs(query: LogSelfQuery = {}): Promise<LogSelfPage> {
       token_name: query.token_name,
       model_name: query.model_name,
       group: query.group,
-      page: query.page,
+      p: query.page,
       page_size: query.page_size,
     },
   });

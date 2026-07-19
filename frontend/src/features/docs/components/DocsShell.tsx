@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -90,6 +91,15 @@ export function DocsShell({
     setActiveAnchor(toc[0]?.id ?? null);
   }, [pathname, toc]);
 
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [navOpen]);
+
   /** 锚点点击：平滑滚动 + 写 history（不刷新路由）。 */
   const handleTocClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     const el = document.getElementById(id);
@@ -106,19 +116,34 @@ export function DocsShell({
           <button
             type="button"
             className="burger"
-            aria-label="打开导航"
+            aria-label={navOpen ? '关闭导航' : '打开导航'}
             aria-expanded={navOpen}
+            aria-controls="docs-navigation"
             onClick={() => setNavOpen((o) => !o)}
           >
             <svg viewBox="0 0 24 24">
               <path d="M3 6h18M3 12h18M3 18h18" />
             </svg>
           </button>
-          <Link className="tb-brand" href="/docs">
-            <span className="m">N</span>Nexa·AI 文档
+          <Link className="tb-brand" href="/docs" aria-label="Nexa AI 文档首页">
+            <Image
+              className="tb-brand-logo"
+              src="/images/brand/nexa-mark.svg"
+              alt=""
+              width={30}
+              height={30}
+              priority
+            />
+            <span className="tb-wordmark">
+              <strong>Nexa</strong>
+              <span className="tb-brand-ai">AI</span>
+            </span>
+            <span className="tb-doc-label">文档</span>
           </Link>
           <span className="tb-spacer" />
-          <FacadeAccountNav variant="bar" />
+          <div className="docs-account-desktop">
+            <FacadeAccountNav variant="bar" />
+          </div>
         </div>
       </header>
 
@@ -128,19 +153,7 @@ export function DocsShell({
       />
 
       <div className="shell">
-        <aside className={`navtree${navOpen ? ' is-open' : ''}`}>
-          <div className="nt-search">
-            <svg viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              type="search"
-              placeholder="搜索文档…"
-              aria-label="搜索文档"
-            />
-          </div>
-
+        <aside id="docs-navigation" className={`navtree${navOpen ? ' is-open' : ''}`}>
           {NAV_GROUPS.map((group) => (
             <div className="nt-group" key={group.overline}>
               <div className="nt-overline">{group.overline}</div>
@@ -159,6 +172,9 @@ export function DocsShell({
               })}
             </div>
           ))}
+          <div className="docs-account-mobile">
+            <FacadeAccountNav variant="stacked" onNavigate={() => setNavOpen(false)} />
+          </div>
         </aside>
 
         <main className="article">

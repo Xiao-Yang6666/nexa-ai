@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppShell } from '@/features/shell';
 import {
   useTokens,
@@ -13,53 +13,62 @@ import {
   type GroupOptionVM,
 } from '../model/token.model';
 import type { TokenCreateRequest } from '@/shared/api';
+import { neutralExampleModel, resolveTokenExpiry, type TokenExpiryOption } from '../model/token-form.model';
 import styles from './KeysPage.module.css';
 
-const BASE_URL = 'https://api.nexa.ai/v1';
+const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE?.trim() || 'http://localhost:8080';
+const apiBase = configuredApiBase.replace(/\/+$/, '');
+const BASE_URL = apiBase.endsWith('/v1') ? apiBase : `${apiBase}/v1`;
 
-/** 行内分组徽标 → 折扣文案（仅折扣层，不限制可用模型）。 */
-const GROUP_DISC: Record<string, string> = {
-  free: '×1.00',
-  vip: '×0.85',
-  svip: '×0.75',
-  default: '×1.00',
-  auto: '×1.00',
-};
+type ChatProtocol = 'openai' | 'anthropic';
 
-/** 生成 cURL 示例文本（OpenAI / Anthropic 兼容）。 */
-function curlText(proto: 'openai' | 'anthropic', key: string): string {
+const CHAT_PROTOCOLS: ReadonlyArray<{
+  id: ChatProtocol;
+  label: string;
+  endpoint: string;
+}> = [
+  { id: 'openai', label: 'OpenAI Chat Completions', endpoint: '/chat/completions' },
+  { id: 'anthropic', label: 'Claude Messages', endpoint: '/messages' },
+];
+
+/** 生成 Chat Completions / Claude Messages cURL 示例文本。 */
+function curlText(proto: ChatProtocol, key: string, model: string): string {
   if (proto === 'anthropic') {
     return [
       `curl ${BASE_URL}/messages \\`,
       `  -H "x-api-key: ${key}" \\`,
       `  -H "anthropic-version: 2023-06-01" \\`,
       `  -H "content-type: application/json" \\`,
-      `  -d '{"model":"opus-4.8","max_tokens":1024,"messages":[{"role":"user","content":"你好"}]}'`,
+      `  -d '{"model":"${model}","max_tokens":1024,"messages":[{"role":"user","content":"你好"}]}'`,
     ].join('\n');
   }
   return [
     `curl ${BASE_URL}/chat/completions \\`,
     `  -H "Authorization: Bearer ${key}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"opus-4.8","messages":[{"role":"user","content":"你好"}]}'`,
+    `  -d '{"model":"${model}","messages":[{"role":"user","content":"你好"}]}'`,
   ].join('\n');
 }
 
 /** 单行 + 接入信息展开。 */
 function KeyRow({
   row,
+  groupOption,
   onToggle,
   onDelete,
 }: {
   row: TokenRowVM;
+  groupOption?: GroupOptionVM;
   onToggle: (id: number, enable: boolean) => void;
   onDelete: (id: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [proto, setProto] = useState<'openai' | 'anthropic'>('openai');
-  const [copied, setCopied] = useState(false);
+  const [keyCopied, setKeyCopied] = useState(false);
+  const [copiedProtocol, setCopiedProtocol] = useState<ChatProtocol | null>(null);
   const [revealed, setRevealed] = useState<string | null>(null);
+  const [rowError, setRowError] = useState('');
   const reveal = useTokenKey();
+  const exampleModel = neutralExampleModel(groupOption?.models);
 
   const displayKey = revealed ?? row.keyMasked;
 
@@ -69,15 +78,17 @@ function KeyRow({
       return;
     }
     try {
+      setRowError('');
       const plain = await reveal.mutateAsync(row.id);
       setRevealed(plain);
-    } catch {
-      /* 错误由全局提示处理 */
+    } catch (error) {
+      setRowError(error instanceof Error ? error.message : '读取密钥失败，请重试');
     }
   };
 
   const copyKey = async () => {
     try {
+      setRowError('');
       // 复制必须是明文：未揭示时先拉明文再写剪贴板（旧实现会复制脱敏值，等于复制了错的 key）。
       let k = revealed;
       if (!k) {
@@ -85,10 +96,10 @@ function KeyRow({
         setRevealed(k);
       }
       await navigator.clipboard.writeText(k);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch {
-      /* 错误由全局提示处理 */
+      setKeyCopied(true);
+      setTimeout(() => setKeyCopied(false), 1200);
+    } catch (error) {
+      setRowError(error instanceof Error ? error.message : '复制密钥失败，请重试');
     }
   };
 
@@ -97,19 +108,22 @@ function KeyRow({
     : `$${(row.totalUsd ?? 0).toFixed(2)}`;
   const usedLabel = `$${row.usedUsd.toFixed(2)}/${totalLabel}`;
 
-  const copyCurl = async () => {
+  const copyCurl = async (protocol: ChatProtocol) => {
     try {
+      setRowError('');
       // 同样确保 cURL 里嵌的是明文 key（否则示例不可用）。
       let k = revealed;
       if (!k) {
         k = await reveal.mutateAsync(row.id);
         setRevealed(k);
       }
-      await navigator.clipboard.writeText(curlText(proto, k));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch {
-      /* 错误由全局提示处理 */
+      await navigator.clipboard.writeText(curlText(protocol, k, exampleModel));
+      setCopiedProtocol(protocol);
+      setTimeout(() => {
+        setCopiedProtocol((current) => current === protocol ? null : current);
+      }, 1200);
+    } catch (error) {
+      setRowError(error instanceof Error ? error.message : '复制接入示例失败，请重试');
     }
   };
 
@@ -118,6 +132,7 @@ function KeyRow({
       <tr className={styles.rowExpandable} onClick={() => setExpanded((v) => !v)}>
         <td style={{ color: 'var(--color-text)', fontWeight: 'var(--fw-medium)' }}>{row.name}</td>
         <td className={styles.keyprefix}>
+          <span className={styles.mobileLabel}>Key</span>
           <code className={styles.keycell}>{displayKey}</code>
         </td>
         <td>
@@ -127,9 +142,11 @@ function KeyRow({
           </span>
         </td>
         <td>
-          <span className={`${styles.grpPill} ${styles[row.group] ?? styles.free}`}>
-            {row.group.toUpperCase()}
-            <span className={styles.disc}>{GROUP_DISC[row.group] ?? '×1.00'}</span>
+          <span className={`${styles.grpPill} ${styles.free}`}>
+            {groupOption?.name || row.group}
+            <span className={styles.disc}>
+              {groupOption ? `×${groupOption.ratio.toFixed(2)}` : row.group}
+            </span>
           </span>
         </td>
         <td>
@@ -151,6 +168,7 @@ function KeyRow({
               className={styles.iconact}
               type="button"
               title={revealed ? '隐藏明文' : '显示明文'}
+              aria-label={revealed ? '隐藏密钥明文' : '显示密钥明文'}
               onClick={doReveal}
               disabled={reveal.isPending}
             >
@@ -172,9 +190,10 @@ function KeyRow({
               className={styles.iconact}
               type="button"
               title="复制密钥"
+              aria-label="复制密钥"
               onClick={copyKey}
             >
-              {copied ? (
+              {keyCopied ? (
                 <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="var(--color-success)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
@@ -189,6 +208,7 @@ function KeyRow({
               className={styles.iconact}
               type="button"
               title={row.enabled ? '禁用' : '启用'}
+              aria-label={row.enabled ? '禁用密钥' : '启用密钥'}
               onClick={() => onToggle(row.id, !row.enabled)}
             >
               {row.enabled ? (
@@ -203,11 +223,23 @@ function KeyRow({
                 </svg>
               )}
             </button>
-            <button className={`${styles.iconact} ${styles.dan}`} type="button" title="删除" onClick={() => onDelete(row.id)}>
+            <button className={`${styles.iconact} ${styles.dan}`} type="button" title="删除" aria-label="删除密钥" onClick={() => onDelete(row.id)}>
               <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 7h14" />
                 <path d="M9 7V5h6v2" />
                 <path d="M7 7l1 13h8l1-13" />
+              </svg>
+            </button>
+            <button
+              className={`${styles.iconact} ${styles.detailsAction}`}
+              type="button"
+              title={expanded ? '收起接入信息' : '展开接入信息'}
+              aria-label={expanded ? '收起接入信息' : '展开接入信息'}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((current) => !current)}
+            >
+              <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={expanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
               </svg>
             </button>
           </div>
@@ -232,20 +264,15 @@ function KeyRow({
                 <span className={styles.lbl}>支持端点</span>
               </div>
               <div className={styles.epts}>
-                <div className={styles.ept}>
-                  <span className="badge b-suc">
-                    <span className="dot" style={{ background: 'var(--color-success)' }} />
-                    OpenAI 兼容
-                  </span>
-                  <span className={styles.epPath}>POST {BASE_URL}/chat/completions</span>
-                </div>
-                <div className={styles.ept}>
-                  <span className="badge b-suc">
-                    <span className="dot" style={{ background: 'var(--color-success)' }} />
-                    Anthropic 兼容
-                  </span>
-                  <span className={styles.epPath}>POST {BASE_URL}/messages</span>
-                </div>
+                {CHAT_PROTOCOLS.map((protocol) => (
+                  <div className={styles.ept} key={protocol.id}>
+                    <span className="badge b-suc">
+                      <span className="dot" style={{ background: 'var(--color-success)' }} />
+                      {protocol.label}
+                    </span>
+                    <span className={styles.epPath}>POST {BASE_URL}{protocol.endpoint}</span>
+                  </div>
+                ))}
               </div>
               <div className={styles.universal}>
                 <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -253,30 +280,31 @@ function KeyRow({
                 </svg>
                 一个 key 两种协议通用，按你客户端 SDK 的协议选端点即可。
               </div>
-              <div className={styles.curlTabs}>
-                <button
-                  type="button"
-                  className={proto === 'openai' ? styles.on : ''}
-                  onClick={() => setProto('openai')}
-                >
-                  OpenAI
-                </button>
-                <button
-                  type="button"
-                  className={proto === 'anthropic' ? styles.on : ''}
-                  onClick={() => setProto('anthropic')}
-                >
-                  Anthropic
-                </button>
-              </div>
-              <div className={styles.curlBlock}>
-                <button className={styles.copybtn} type="button" onClick={copyCurl}>
-                  {copied ? '已复制' : '复制'}
-                </button>
-                <pre>{curlText(proto, displayKey)}</pre>
+              <div className={styles.curlGrid} aria-label="多协议接入示例">
+                {CHAT_PROTOCOLS.map((protocol) => (
+                  <section className={styles.curlExample} key={protocol.id}>
+                    <h4>{protocol.label}</h4>
+                    <div className={styles.curlBlock}>
+                      <button
+                        className={styles.copybtn}
+                        type="button"
+                        onClick={() => copyCurl(protocol.id)}
+                        aria-label={`复制 ${protocol.label} cURL`}
+                      >
+                        {copiedProtocol === protocol.id ? '已复制' : '复制'}
+                      </button>
+                      <pre>{curlText(protocol.id, displayKey, exampleModel)}</pre>
+                    </div>
+                  </section>
+                ))}
               </div>
             </div>
           </td>
+        </tr>
+      ) : null}
+      {rowError ? (
+        <tr className={styles.expandRow}>
+          <td colSpan={8}><div className={styles.mutationError} role="alert">{rowError}</div></td>
         </tr>
       ) : null}
     </>
@@ -291,6 +319,8 @@ function CreateDrawer({
   isSubmitting,
   groups,
   groupsLoading,
+  groupsError,
+  onRetryGroups,
 }: {
   open: boolean;
   onClose: () => void;
@@ -298,17 +328,69 @@ function CreateDrawer({
   isSubmitting: boolean;
   groups: GroupOptionVM[];
   groupsLoading: boolean;
+  groupsError: boolean;
+  onRetryGroups: () => void;
 }) {
   const [name, setName] = useState('');
   const [limit, setLimit] = useState('500');
   const [unlimited, setUnlimited] = useState(false);
-  const [expired, setExpired] = useState('-1');
+  const [expired, setExpired] = useState<TokenExpiryOption>('never');
   const [group, setGroup] = useState('');
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
 
-  // 分组列表到达后，缺省选中首个套餐（避免用户漏选导致 key 不绑分组）。
-  if (!group && groups.length > 0) {
-    setGroup(groups[0].code);
-  }
+  useEffect(() => {
+    drawerRef.current?.toggleAttribute('inert', !open);
+  }, [open]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusFrame = requestAnimationFrame(() => closeRef.current?.focus());
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !drawerRef.current) return;
+
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !drawerRef.current.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKey);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!group && groups.length > 0) setGroup(groups[0].code);
+  }, [group, groups]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,19 +400,36 @@ function CreateDrawer({
       group,
       unlimited_quota: unlimited,
       remain_quota: unlimited ? undefined : Math.max(0, Math.round(Number(limit) || 0)) * 500_000,
-      expired_time: Number(expired),
+      expired_time: resolveTokenExpiry(expired),
     };
     onSubmit(req);
   };
 
   return (
     <>
-      <div className={`${styles.drawerScrim} ${open ? styles.open : ''}`} onClick={onClose} />
-      <aside className={`${styles.drawer} ${open ? styles.open : ''}`}>
+      <div
+        className={`${styles.drawerScrim} ${open ? styles.open : ''}`}
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <aside
+        ref={drawerRef}
+        className={`${styles.drawer} ${open ? styles.open : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-key-title"
+        aria-hidden={!open}
+      >
         <form onSubmit={submit} className={styles.drawerForm}>
           <div className={styles.drawerHead}>
-            <h3>创建 API 密钥</h3>
-            <button className={styles.iconact} type="button" aria-label="关闭" onClick={onClose}>
+            <h3 id="create-key-title">创建 API 密钥</h3>
+            <button
+              ref={closeRef}
+              className={styles.iconact}
+              type="button"
+              aria-label="关闭"
+              onClick={onClose}
+            >
               <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8}>
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
@@ -348,23 +447,24 @@ function CreateDrawer({
                 onChange={(e) => setName(e.target.value)}
                 required
               />
-              <div className="field-hint">用于在列表中识别此密钥的用途。</div>
             </div>
             <div className={styles.fld}>
               <label className="field-label">
-                套餐分组 <span className="field-req">*</span>
+                模型方案 <span className="field-req">*</span>
               </label>
               <select
                 className="input"
                 value={group}
                 onChange={(e) => setGroup(e.target.value)}
-                disabled={groupsLoading || groups.length === 0}
+                disabled={groupsLoading || groupsError || groups.length === 0}
                 required
               >
                 {groupsLoading ? (
-                  <option value="">加载分组中…</option>
+                  <option value="">加载模型方案中…</option>
+                ) : groupsError ? (
+                  <option value="">模型方案加载失败</option>
                 ) : groups.length === 0 ? (
-                  <option value="">暂无可用分组</option>
+                  <option value="">暂无可用模型方案</option>
                 ) : (
                   groups.map((g) => (
                     <option key={g.code} value={g.code}>
@@ -373,9 +473,11 @@ function CreateDrawer({
                   ))
                 )}
               </select>
-              <div className="field-hint">
-                分组决定此密钥<b>可调用的模型</b>与<b>计费倍率</b>。需要别的价位/模型？换个分组再建一把 key。
-              </div>
+              {groupsError ? (
+                <div className={styles.mutationError} role="alert">
+                  模型方案加载失败。<button type="button" onClick={onRetryGroups}>重试</button>
+                </div>
+              ) : <div className="field-hint">模型方案决定可用模型与计费倍率</div>}
             </div>
             <div className={styles.fld}>
               <label className="field-label">额度上限（USD）</label>
@@ -399,22 +501,22 @@ function CreateDrawer({
                 disabled={unlimited}
                 style={{ marginTop: 'var(--space-2)' }}
               />
-              <div className="field-hint">超出后该密钥将被自动暂停。不限额度=信任密钥承担总额度。</div>
+              <div className="field-hint">达到额度上限后，密钥将自动暂停。</div>
             </div>
             <div className={styles.fld}>
               <label className="field-label">过期时间</label>
               <select
                 className="input"
                 value={expired}
-                onChange={(e) => setExpired(e.target.value)}
+                onChange={(e) => setExpired(e.target.value as TokenExpiryOption)}
               >
-                <option value="-1">永不过期</option>
-                <option value={String(Math.floor(Date.now() / 1000) + 30 * 86400)}>30 天后</option>
-                <option value={String(Math.floor(Date.now() / 1000) + 90 * 86400)}>90 天后</option>
+                <option value="never">永不过期</option>
+                <option value="30d">30 天后</option>
+                <option value="90d">90 天后</option>
               </select>
             </div>
             <div className={styles.noticeBox}>
-              <b>安全提示：</b>创建完成后点击密钥行的「眼睛」图标可查看明文并立即复制，明文仅在主动点击时展示。
+              密钥明文仅在主动揭示时显示，请勿通过不可信渠道分享。
             </div>
           </div>
           <div className={styles.drawerFoot}>
@@ -444,25 +546,33 @@ export function KeysPage() {
   const create = useCreateToken();
   const toggle = useToggleToken();
   const del = useDeleteToken();
-  const { data: groups, isLoading: groupsLoading } = useUserGroups();
+  const { data: groups, isLoading: groupsLoading, isError: groupsError, refetch: refetchGroups } = useUserGroups();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [confirm, setConfirm] = useState<{ kind: 'delete' | 'toggle'; id: number; name: string; enable?: boolean } | null>(null);
+  const [actionError, setActionError] = useState('');
 
-  const onCreate = (req: TokenCreateRequest) => {
-    create.mutate(req, {
-      onSuccess: () => {
-        setDrawerOpen(false);
-        refetch();
-      },
-    });
+  const onCreate = async (req: TokenCreateRequest) => {
+    setActionError('');
+    try {
+      await create.mutateAsync(req);
+      setDrawerOpen(false);
+      await refetch();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '创建密钥失败，请重试');
+    }
   };
 
-  const onConfirm = () => {
+  const onConfirm = async () => {
     if (!confirm) return;
-    if (confirm.kind === 'delete') del.mutate(confirm.id);
-    if (confirm.kind === 'toggle') toggle.mutate({ id: confirm.id, enable: !!confirm.enable });
-    setConfirm(null);
+    setActionError('');
+    try {
+      if (confirm.kind === 'delete') await del.mutateAsync(confirm.id);
+      if (confirm.kind === 'toggle') await toggle.mutateAsync({ id: confirm.id, enable: !!confirm.enable });
+      setConfirm(null);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '密钥操作失败，请重试');
+    }
   };
 
   const actions = (
@@ -473,41 +583,7 @@ export function KeysPage() {
 
   return (
     <AppShell activeId="keys" title="API 密钥" crumb={['控制台', 'API 密钥']} actions={actions}>
-      {/* 闭环导航：API 密钥 ↔ 分组 */}
-      <div className={`${styles.loopnav} nx-fade`}>
-        <a className={styles.cur} aria-current="page">
-          API 密钥
-        </a>
-        <span className={styles.sep}>·</span>
-        <a href="/recharge">分组与折扣</a>
-      </div>
-
-      {/* 套餐分组说明卡（数据驱动：套餐制下每把 key 绑定一个分组，决定可用模型与计费倍率） */}
-      <div className={`${styles.grpcard} nx-fade`}>
-        <span className={styles.gcBadge}>套餐</span>
-        <div className={styles.gcBlock}>
-          <span className={styles.gcK}>可选套餐分组</span>
-          <span className={styles.gcV}>
-            {groupsLoading ? '加载中…' : `${groups?.length ?? 0} 个`}
-          </span>
-        </div>
-        <div className={styles.gcBlock}>
-          <span className={styles.gcK}>倍率区间</span>
-          <span className={`${styles.gcV} ${styles.gcDisc}`}>
-            {groups && groups.length > 0
-              ? `×${Math.min(...groups.map((g) => g.ratio)).toFixed(2)} ~ ×${Math.max(...groups.map((g) => g.ratio)).toFixed(2)}`
-              : '—'}
-          </span>
-        </div>
-        <div className={styles.gcSpacer} />
-        <div className={styles.gcUp}>
-          每把密钥绑定<b>一个套餐分组</b>，分组决定<b>可调用的模型</b>与<b>计费倍率</b>。创建密钥时选择对应套餐。
-        </div>
-        <a className="btn btn-sec btn-sm" href="/recharge">
-          查看套餐分组
-        </a>
-      </div>
-
+      {actionError ? <div className={styles.mutationError} role="alert">{actionError}</div> : null}
       <div className={`${styles.tableCard} nx-fade`}>
         <div className={styles.tableWrap}>
           <table>
@@ -516,7 +592,7 @@ export function KeysPage() {
                 <th>密钥名</th>
                 <th>Key</th>
                 <th>状态</th>
-                <th>分组</th>
+                <th>模型方案</th>
                 <th>已用额度</th>
                 <th>创建时间</th>
                 <th>最后使用</th>
@@ -542,7 +618,7 @@ export function KeysPage() {
               ) : !data?.rows?.length ? (
                 <tr>
                   <td colSpan={8} className={styles.stateCell}>
-                    暂无密钥。点击「创建密钥」生成你的第一把 key。
+                    暂无 API 密钥。
                   </td>
                 </tr>
               ) : (
@@ -550,6 +626,7 @@ export function KeysPage() {
                   <KeyRow
                     key={r.id}
                     row={r}
+                    groupOption={(groups ?? []).find((group) => group.code === r.group)}
                     onToggle={(id, enable) =>
                       setConfirm({ kind: 'toggle', id, name: r.name, enable })
                     }
@@ -576,6 +653,8 @@ export function KeysPage() {
         isSubmitting={create.isPending}
         groups={groups ?? []}
         groupsLoading={groupsLoading}
+        groupsError={groupsError}
+        onRetryGroups={() => void refetchGroups()}
       />
 
       {confirm ? (
@@ -602,7 +681,8 @@ export function KeysPage() {
               <button
                 className={confirm.kind === 'delete' || !confirm.enable ? 'btn btn-danger' : 'btn btn-primary'}
                 type="button"
-                onClick={onConfirm}
+                onClick={() => void onConfirm()}
+                disabled={del.isPending || toggle.isPending}
               >
                 确认
               </button>

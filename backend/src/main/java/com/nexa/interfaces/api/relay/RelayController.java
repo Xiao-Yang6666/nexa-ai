@@ -245,10 +245,7 @@ public class RelayController {
         // 此时响应未提交，可由 RelayExceptionHandler 正常翻译为错误信封；写出第一个 chunk 后的上游中断
         // 由 forwardStream 内部消化（不外抛），故此处无需 try/catch。
         if (useCase.wantsStream(body)) {
-            response.setStatus(HttpStatus.OK.value());
-            response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
-            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache");
-            writeStream(response, out -> useCase.forwardStream(path, body, authContext, out));
+            writeSseStream(response, out -> useCase.forwardStream(path, body, authContext, out));
             return null;
         }
 
@@ -270,9 +267,57 @@ public class RelayController {
         }
     }
 
+    /**
+     * SSE 首字节到达时才设置 200/Content-Type 并取得 Servlet 输出流。
+     * 这样选渠、鉴权或余额异常发生在首字节前时，异常处理器仍可返回正常 JSON 错误信封。
+     */
+    private void writeSseStream(HttpServletResponse response, StreamWriter writer) {
+        try {
+            OutputStream out = new LazySseOutputStream(response);
+            writer.writeTo(out);
+            out.flush();
+        } catch (IOException e) {
+            throw new RelayStreamWriteException(e);
+        }
+    }
+
     @FunctionalInterface
     private interface StreamWriter {
         void writeTo(OutputStream out) throws IOException;
+    }
+
+    private static final class LazySseOutputStream extends OutputStream {
+        private final HttpServletResponse response;
+        private OutputStream delegate;
+
+        private LazySseOutputStream(HttpServletResponse response) {
+            this.response = response;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            delegate().write(value);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            delegate().write(bytes, offset, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate().flush();
+        }
+
+        private OutputStream delegate() throws IOException {
+            if (delegate == null) {
+                response.setStatus(HttpStatus.OK.value());
+                response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+                response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache");
+                delegate = response.getOutputStream();
+            }
+            return delegate;
+        }
     }
 
     /** 流式写出阶段的 IO 异常（响应可能已提交，仅用于终止写出，不再翻译为错误信封）。 */

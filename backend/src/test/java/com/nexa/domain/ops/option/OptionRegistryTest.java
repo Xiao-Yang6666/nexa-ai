@@ -121,6 +121,8 @@ class OptionRegistryTest {
 
     @Test
     void booleanKeysAcceptTrueFalse() {
+        assertDoesNotThrow(() -> OptionRegistry.validate("RegisterEnabled", "true"));
+        assertDoesNotThrow(() -> OptionRegistry.validate("EmailVerificationEnabled", "false"));
         assertDoesNotThrow(() -> OptionRegistry.validate("register.invite_only", "true"));
         assertDoesNotThrow(() -> OptionRegistry.validate("smtp.tls", "false"));
         assertDoesNotThrow(() -> OptionRegistry.validate("security.force_2fa", "true"));
@@ -133,6 +135,17 @@ class OptionRegistryTest {
         InvalidOptionValueException ex = assertThrows(InvalidOptionValueException.class,
                 () -> OptionRegistry.validate("register.invite_only", "maybe"));
         assertTrue(ex.getMessage().contains("true"));
+    }
+
+    @Test
+    void runtimeAccountOptionsRejectInvalidValues() {
+        assertThrows(InvalidOptionValueException.class,
+                () -> OptionRegistry.validate("RegisterEnabled", "yes"));
+        assertThrows(InvalidOptionValueException.class,
+                () -> OptionRegistry.validate("EmailVerificationEnabled", "1"));
+        assertThrows(InvalidOptionValueException.class,
+                () -> OptionRegistry.validate("QuotaForNewUser", "-1"));
+        assertDoesNotThrow(() -> OptionRegistry.validate("QuotaForNewUser", "5000000000"));
     }
 
     // ---- 规则 6：R3-01 非负整数键（≥0） ----

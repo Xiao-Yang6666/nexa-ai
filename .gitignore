@@ -19,6 +19,9 @@ build/
 # ===== 日志 / 临时 =====
 *.log
 logs/
+.playwright-cli/
+output/
+/mockups/
 .DS_Store
 *.swp
 

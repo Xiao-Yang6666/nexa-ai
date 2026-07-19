@@ -11,11 +11,17 @@ import com.nexa.domain.security.rbac.AuthenticatedActor;
 import com.nexa.interfaces.security.annotation.CurrentActor;
 import com.nexa.interfaces.security.annotation.RequireRole;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.io.IOException;
+import java.io.OutputStream;
 
 /**
  * Playground 站内对话试用控制器（接口层，F-4038）。
@@ -58,16 +64,25 @@ public class PlaygroundController {
     @PostMapping("/pg/chat/completions")
     public ResponseEntity<byte[]> chatCompletions(@RequestBody byte[] body,
                                                   HttpServletRequest request,
-                                                  @CurrentActor AuthenticatedActor operator) {
+                                                  HttpServletResponse response,
+                                                  @CurrentActor AuthenticatedActor operator) throws IOException {
         // 凭据类型识别：携带 Authorization Bearer 即 access token（F-4038 安全闸据此拒绝），否则 session。
         CredentialKind credentialKind = resolveCredentialKind(request);
 
         // 解析最小入参字段（model/stream/messages 非空）；解析失败 = 非法请求体。
         ParsedRequest parsed = parseRequest(body);
 
+        if (parsed.stream()) {
+            OutputStream sink = new LazySseOutputStream(response);
+            useCase.executeStream(
+                    operator.userId(), operator.username(), parsed.model(), parsed.hasMessages(),
+                    credentialKind, body, sink);
+            sink.flush();
+            return null;
+        }
+
         PlaygroundResult result = useCase.execute(
-                operator.userId(), operator.username(),
-                parsed.model(), parsed.stream(), parsed.hasMessages(),
+                operator.userId(), operator.username(), parsed.model(), parsed.hasMessages(),
                 credentialKind, body);
 
         return ResponseEntity.status(result.status())
@@ -131,5 +146,43 @@ public class PlaygroundController {
      * @param hasMessages messages 数组是否非空
      */
     private record ParsedRequest(String model, boolean stream, boolean hasMessages) {
+    }
+
+    /**
+     * 首个 SSE 字节写出时才初始化 Servlet 响应，避免鉴权/余额异常被预设的 SSE Content-Type 卡住。
+     * 字节仍直接写入 Servlet 输出流，不做任何响应缓冲。
+     */
+    private static final class LazySseOutputStream extends OutputStream {
+        private final HttpServletResponse response;
+        private OutputStream delegate;
+
+        private LazySseOutputStream(HttpServletResponse response) {
+            this.response = response;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            delegate().write(value);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            delegate().write(bytes, offset, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate().flush();
+        }
+
+        private OutputStream delegate() throws IOException {
+            if (delegate == null) {
+                response.setStatus(HttpStatus.OK.value());
+                response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+                response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache");
+                delegate = response.getOutputStream();
+            }
+            return delegate;
+        }
     }
 }

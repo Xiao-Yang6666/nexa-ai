@@ -3,18 +3,6 @@
  * + 用户自助模型映射 C→A（target 仅 A，绝不含 B）。
  */
 export { ModelsPage } from './components/ModelsPage';
-export { ModelMapPage } from './components/ModelMapPage';
-export { useModelCatalog, toModelCardVMs, modelDisplayMeta } from './model/model.model';
-export type { ModelCardVM, ModelDisplayMeta } from './model/model.model';
-export { vendorIcon, VENDOR_ICONS } from './model/vendors';
-export type { VendorIcon } from './model/vendors';
-export {
-  useModelAliases,
-  useAliasCandidates,
-  useCreateAlias,
-  useUpdateAlias,
-  useDeleteAlias,
-  toAliasVM,
-} from './model/model-alias.model';
-export type { AliasVM, AliasScope } from './model/model-alias.model';
+export { useModelCatalog, toModelCardVMs } from './model/model.model';
+export type { ModelCardVM } from './model/model.model';
 export { ModelsAdminPage } from './components/ModelsAdminPage';

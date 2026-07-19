@@ -72,7 +72,7 @@ export function CodeBlock({ panes }: { panes: CodePane[] }) {
             type="button"
             className={`cb-tab${i === activeIdx ? ' is-active' : ''}`}
             data-lang={p.lang}
-            aria-selected={i === activeIdx}
+            aria-pressed={i === activeIdx}
             onClick={() => setActiveIdx(i)}
           >
             {p.label}

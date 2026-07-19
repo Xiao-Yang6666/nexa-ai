@@ -90,7 +90,7 @@ export function useModelGroups(accessPolicy?: AccessPolicy) {
  * 拉已上架对外模型（public_models）的 public_name，供分组编辑抽屉勾选——替代手敲模型名 textarea，
  * 避免敲错/失联。通过共享分页排空函数拉完整集合，按 public_name 升序稳定排序。
  */
-export function useCandidateModels() {
+export function useCandidateModels(enabled = true) {
   return useQuery({
     queryKey: ['model_groups', 'candidate-models'],
     queryFn: async () => {
@@ -98,6 +98,7 @@ export function useCandidateModels() {
       return selectEnabledPublicModelNames(models);
     },
     staleTime: 5 * 60 * 1000,
+    enabled,
   });
 }
 

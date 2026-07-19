@@ -1,0 +1,109 @@
+.conversationPane {
+  position: relative;
+  display: grid;
+  grid-template-rows: 70px minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--white);
+}
+
+.signatureRail { position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--blue); z-index: 4; pointer-events: none; }
+.railPulse { position: absolute; top: 25%; left: 50%; width: 11px; height: 60px; border: 3px solid var(--white); border-radius: 7px; background: var(--blue); box-shadow: 0 0 0 1px rgb(36 87 245 / 20%); transform: translate(-50%, -50%); }
+.toolbar { display: grid; grid-template-columns: minmax(120px, 1fr) auto; align-items: center; gap: 18px; padding: 0 clamp(20px, 3vw, 38px); border-bottom: 1px solid var(--rule); }
+.conversationMeta { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.conversationKicker { color: var(--muted); font-size: var(--text-caption); font-weight: var(--fw-bold); text-transform: uppercase; white-space: nowrap; }
+.metaDivider { width: 1px; height: 14px; background: var(--rule); }
+.conversationStatus { overflow: hidden; color: var(--ink-2); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
+.previewBadge { padding: 4px 8px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--surface-2); color: var(--muted); font-size: var(--text-caption); font-weight: var(--fw-semibold); }
+.modelSwitch { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; width: min(100%, 440px); height: 38px; padding: 0 2px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--surface-2); }
+.modelSwitch button { position: relative; z-index: 2; min-width: 0; overflow: hidden; padding: 0 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--text-caption); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.modelSwitch button:hover, .modelSwitch button[aria-selected='true'] { color: var(--ink); }
+.modelActiveLine { position: absolute; right: auto; bottom: -1px; left: 2px; width: calc((100% - 4px) / 4); height: 3px; background: var(--blue); transition: transform 260ms var(--ease-out); pointer-events: none; }
+.resetButton { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 2px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--text-caption); font-weight: var(--fw-semibold); }
+.resetButton:hover { color: var(--blue); }
+.resetButton svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+
+.stage { min-height: 0; overflow: auto; padding: 28px clamp(22px, 4vw, 58px) 16px; scrollbar-color: #c8d0da transparent; }
+.seedTurn { width: min(790px, 100%); margin: 0 auto; }
+.userMessage { width: min(580px, 86%); margin: 0 0 0 auto; padding: 11px 14px; border: 1px solid #e2e7ec; border-radius: 8px 8px 2px 8px; background: var(--surface); color: var(--ink); font-size: var(--text-body-sm); line-height: 1.65; }
+.assistantResponse { margin-top: 22px; }
+.assistantHeading { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.assistantMonogram { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 6px; background: var(--ink); color: var(--white); font-size: var(--text-caption); font-weight: var(--fw-bold); }
+.assistantName { color: var(--ink); font-size: var(--text-body-sm); font-weight: var(--fw-bold); }
+.assistantCapability { margin-top: 2px; color: var(--muted); font-size: var(--text-caption); }
+.routeStatus { margin-left: auto; color: var(--success); font-size: var(--text-caption); font-weight: var(--fw-semibold); }
+.answerLead { max-width: 720px; margin: 0 0 12px; color: var(--ink-2); font-size: var(--text-body-sm); line-height: 1.65; }
+.planList { border-top: 1px solid var(--rule); }
+.planRow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 64px; border-bottom: 1px solid var(--rule); }
+.planNumber { color: var(--blue); font-size: 1.25rem; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.planTitle { margin: 0 0 3px; color: var(--ink); font-size: var(--text-body-sm); font-weight: var(--fw-bold); }
+.planDetail { margin: 0; color: var(--muted); font-size: var(--text-caption); line-height: 1.5; }
+.planTime { min-width: 54px; color: var(--ink-2); text-align: right; font-size: var(--text-caption); font-weight: var(--fw-semibold); }
+.thinking { display: flex; min-height: 38px; align-items: center; gap: 5px; color: var(--muted); font-size: var(--text-caption); }
+.thinking i { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); animation: thinking 800ms ease-in-out infinite alternate; }
+.thinking i:nth-child(2) { animation-delay: 120ms; }
+.thinking i:nth-child(3) { animation-delay: 240ms; }
+
+.composerWrap { position: relative; z-index: 3; padding: 11px clamp(20px, 4vw, 58px) 16px; border-top: 1px solid var(--rule); background: var(--white); }
+.previewComposer { display: flex; width: min(790px, 100%); min-height: 68px; margin: 0 auto; padding: 10px 10px 10px 14px; align-items: center; gap: 18px; border: 1px solid #bfc9d5; border-radius: 9px; background: var(--white); }
+.previewCopy { display: grid; min-width: 0; gap: 2px; }
+.previewCopy strong { color: var(--ink); font-size: var(--text-body-sm); }
+.previewCopy span { overflow: hidden; color: var(--muted); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
+.startChat { display: inline-flex; min-height: 40px; margin-left: auto; padding: 0 14px; flex: none; align-items: center; justify-content: center; gap: 8px; border-radius: var(--radius-sm); background: var(--blue); color: var(--white); font-size: var(--text-body-sm); font-weight: var(--fw-semibold); text-decoration: none; transition: background var(--dur-2); }
+.startChat:hover { background: var(--blue-hover); color: var(--white); }
+.startChat svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.composer { width: min(790px, 100%); margin: 0 auto; border: 1px solid #bfc9d5; border-radius: 9px; background: var(--white); transition: border-color var(--dur-2), box-shadow var(--dur-2); }
+.composer:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px rgb(36 87 245 / 10%); }
+.composer textarea { display: block; width: 100%; height: 46px; max-height: 102px; resize: none; padding: 12px 14px 5px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-body-sm); line-height: 1.55; }
+.composer textarea::placeholder { color: #7b8795; }
+.composerFooter { display: flex; min-height: 37px; align-items: center; padding: 3px 6px 6px 8px; }
+.protocolSwitch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--rule); border-radius: var(--radius-xs); background: var(--surface-2); }
+.protocolSwitch button { min-height: 23px; padding: 0 7px; border: 0; border-radius: 2px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 10px; font-weight: var(--fw-semibold); }
+.protocolSwitch button[aria-pressed='true'] { background: var(--blue-pale); color: var(--blue); }
+.composerModel { margin-left: 9px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--fw-semibold); white-space: nowrap; }
+.composerHint { margin-left: auto; color: #7b8795; font-size: var(--text-caption); }
+.sendButton { display: grid; width: 34px; height: 34px; margin-left: 10px; place-items: center; border: 0; border-radius: 7px; background: var(--blue); color: var(--white); cursor: pointer; transition: background var(--dur-2), transform var(--dur-2), opacity var(--dur-2); }
+.sendButton:hover:not(:disabled) { background: var(--blue-hover); transform: translateY(-1px); }
+.sendButton:disabled { opacity: .35; cursor: not-allowed; }
+.sendButton svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+@keyframes thinking { from { opacity: .25; transform: translateY(1px); } to { opacity: 1; transform: translateY(-2px); } }
+
+@media (max-width: 1100px) {
+  .toolbar { grid-template-columns: minmax(110px, 1fr) auto; gap: 10px; padding-inline: 20px; }
+  .modelSwitch button { padding-inline: 7px; }
+  .stage { padding-inline: 28px; }
+  .composerWrap { padding-inline: 28px; }
+}
+@media (max-width: 780px) {
+  .conversationPane { grid-template-rows: 64px minmax(0, 1fr) auto; }
+  .signatureRail { top: 0; right: 0; bottom: auto; left: 0; width: 100%; height: 3px; }
+  .railPulse { top: 50%; left: 66%; width: 84px; height: 11px; }
+  .toolbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr; gap: 0 12px; padding: 4px 14px 0; }
+  .conversationMeta { grid-column: 1; grid-row: 1; }
+  .previewBadge { grid-column: 2; grid-row: 1; }
+  .modelSwitch button { padding-inline: 3px; font-size: 10px; }
+  .stage { padding: 16px 16px 10px; }
+  .userMessage { width: 92%; padding: 8px 10px; font-size: var(--text-caption); }
+  .assistantResponse { margin-top: 13px; }
+  .assistantHeading { margin-bottom: 8px; }
+  .assistantMonogram { width: 24px; height: 24px; }
+  .assistantCapability { display: none; }
+  .planRow { grid-template-columns: 29px minmax(0, 1fr); gap: 8px; min-height: 52px; }
+  .planNumber { font-size: 1rem; }
+  .planTitle { font-size: var(--text-caption); }
+  .planDetail { font-size: 10px; }
+  .planTime { display: none; }
+  .composerWrap { padding: 8px 12px 10px; }
+  .previewComposer { min-height: 62px; padding: 8px 8px 8px 10px; gap: 8px; }
+  .previewCopy strong { font-size: var(--text-caption); }
+  .previewCopy span { display: none; }
+  .startChat { min-height: 38px; padding-inline: 11px; font-size: var(--text-caption); }
+  .composer textarea { height: 39px; padding: 10px 11px 3px; font-size: var(--text-caption); }
+  .composerFooter { min-height: 34px; padding: 2px 5px 5px 7px; }
+  .composerHint { display: none; }
+  .composerModel { font-size: 10px; }
+  .sendButton { width: 31px; height: 31px; }
+}
+@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } }

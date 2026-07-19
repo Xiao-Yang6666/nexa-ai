@@ -1,14 +1,14 @@
 /**
- * features/growth/model — 增长域视图模型：签到 / 邀请。
+ * features/growth/model — 增长域视图模型：每日签到。
  *
  * - quota（积分）→ USD 展示换算（new-api 惯例 $1 = 500000 quota）。
- * - 签到状态 DTO → 日历 / 连续天数 / 阶梯视图模型。
+ * - 签到状态 DTO → 日历 / 连续天数视图模型。
  * - React Query hooks 管服务端状态。
  * 客户端零泄露：本域仅触达 self-scope 客户视图，无成本/利润/上游字段。
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CheckinStatusView } from '@/shared/api';
-import { getAffCode, getCheckinStatus, postCheckin } from '../api/growth.api';
+import { getCheckinStatus, postCheckin } from '../api/growth.api';
 
 /** quota（积分）→ USD 数值。new-api 惯例 $1 = 500000 quota。 */
 export const QUOTA_PER_USD = 500_000;
@@ -19,11 +19,6 @@ export function quotaToUsd(quota: number | undefined, dec = 2): string {
   return `$${v.toFixed(dec)}`;
 }
 
-/** quota → USD 数值（用于计算）。 */
-export function quotaUsdValue(quota: number | undefined): number {
-  return (quota ?? 0) / QUOTA_PER_USD;
-}
-
 /* ── 签到视图模型 ──────────────────────────────────────────────────────── */
 
 /** 单条签到记录视图。 */
@@ -32,18 +27,6 @@ export interface CheckinRecordVM {
   date: string;
   /** 获得额度 USD 文案 */
   rewardUsd: string;
-}
-
-/** 奖励阶梯档位状态。 */
-export type LadderState = 'reached' | 'near' | 'far';
-
-/** 阶梯档位视图。 */
-export interface LadderVM {
-  days: number;
-  rewardUsd: string;
-  state: LadderState;
-  /** 距达成还差天数（state≠reached 时有意义） */
-  remain: number;
 }
 
 /** 日历单元状态。 */
@@ -77,14 +60,6 @@ export interface CheckinVM {
   /** 已签日期集合（当月日号） */
   checkedDays: number[];
 }
-
-/** 连续签到奖励阶梯档位（产品固定规则）。 */
-const LADDER_TIERS: { days: number; rewardUsd: string }[] = [
-  { days: 3, rewardUsd: '$0.50' },
-  { days: 7, rewardUsd: '$1.00' },
-  { days: 15, rewardUsd: '$2.00' },
-  { days: 30, rewardUsd: '$5.00' },
-];
 
 /** 从记录推断当月已签日号集合 + 连续天数。 */
 function deriveFromRecords(view: CheckinStatusView): {
@@ -145,15 +120,6 @@ function buildCalendar(
   return cells;
 }
 
-/** 由签到状态 DTO 计算奖励阶梯档位状态。 */
-export function buildLadder(streak: number): LadderVM[] {
-  return LADDER_TIERS.map((t) => {
-    if (streak >= t.days) return { ...t, state: 'reached' as const, remain: 0 };
-    const remain = t.days - streak;
-    return { ...t, state: remain <= 5 ? ('near' as const) : ('far' as const), remain };
-  });
-}
-
 /** DTO → 签到页视图模型。 */
 export function toCheckinVM(view: CheckinStatusView): CheckinVM {
   const { checkedDays, streak, monthLabel, year, monthIdx, today } = deriveFromRecords(view);
@@ -176,11 +142,12 @@ export function toCheckinVM(view: CheckinStatusView): CheckinVM {
 }
 
 /** 签到状态查询 hook。 */
-export function useCheckinStatus() {
+export function useCheckinStatus(enabled = true) {
   return useQuery({
     queryKey: ['checkin', 'status'],
     queryFn: () => getCheckinStatus(),
     select: toCheckinVM,
+    enabled,
   });
 }
 
@@ -192,13 +159,5 @@ export function useCheckinMutation() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['checkin', 'status'] });
     },
-  });
-}
-
-/** 邀请码查询 hook（GET /api/user/self/aff）。 */
-export function useAffCode() {
-  return useQuery({
-    queryKey: ['aff', 'code'],
-    queryFn: () => getAffCode(),
   });
 }

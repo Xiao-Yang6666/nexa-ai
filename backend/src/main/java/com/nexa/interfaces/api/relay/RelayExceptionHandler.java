@@ -2,12 +2,14 @@ package com.nexa.interfaces.api.relay;
 
 import com.nexa.domain.kernel.HttpAwareDomainException;
 import com.nexa.domain.relay.exception.InvalidRelayParameterException;
+import com.nexa.domain.relay.exception.InsufficientQuotaException;
 import com.nexa.domain.relay.exception.ModelMappingException;
 import com.nexa.domain.relay.exception.ProtocolConversionException;
 import com.nexa.domain.relay.exception.RelayNotImplementedException;
 import com.nexa.domain.relay.exception.UpstreamException;
 import com.nexa.domain.relay.exception.VideoTaskException;
 import com.nexa.interfaces.web.ApiResponse;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,6 +26,11 @@ import java.util.Map;
  */
 @RestControllerAdvice(assignableTypes = {RelayController.class, RelayMappingController.class})
 public class RelayExceptionHandler {
+
+    @ExceptionHandler(InsufficientQuotaException.class)
+    public ResponseEntity<Map<String, Object>> handleInsufficientQuota(InsufficientQuotaException e) {
+        return toError(e.httpStatus(), "insufficient_quota", e.getMessage(), e.code());
+    }
 
     @ExceptionHandler(InvalidRelayParameterException.class)
     public ResponseEntity<Map<String, Object>> handleInvalidParam(InvalidRelayParameterException e) {
@@ -65,6 +72,10 @@ public class RelayExceptionHandler {
         error.put("type", type);
         error.put("message", message);
         if (code != null) error.put("code", code);
-        return ResponseEntity.status(status).body(Map.of("error", error));
+        // stream=true 客户端通常只接受 text/event-stream；在首个 chunk 前失败时强制 JSON，
+        // 保证业务错误信封不会因内容协商失败而退化为空响应。
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("error", error));
     }
 }

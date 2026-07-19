@@ -346,6 +346,26 @@ export function ProfitPage() {
     );
   }
 
+  if (!isLoading && data && !data.hasData) {
+    return (
+      <AppShell activeId="profit" title="利润分析" crumb={['管理后台', '运营', '利润分析']}>
+        <section className={styles.rangeBar}>
+          <div className={styles.rangeSeg}>
+            {RANGES.map((r) => (
+              <button key={r.id} className={rangeId === r.id ? styles.on : ''} onClick={() => setRangeId(r.id)} type="button">
+                {r.lab}
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className={`${styles.chartCard} ${styles.emptyState}`}>
+          <h2>暂无有效利润数据</h2>
+          <p>当前时间范围内没有可用于利润分析的模型、供应商或分组记录。</p>
+        </section>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell
       activeId="profit"

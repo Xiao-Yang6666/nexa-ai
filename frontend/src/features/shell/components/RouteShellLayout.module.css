@@ -1,0 +1,24 @@
+.loadingShell { display: grid; min-height: 100dvh; grid-template-rows: 62px minmax(0, 1fr); background: var(--surface); color: var(--ink); }
+.loadingTop { display: flex; align-items: center; gap: var(--space-3); padding: 0 20px; border-bottom: 1px solid var(--rule); background: var(--white); }
+.loadingMark { width: 28px; height: 28px; flex: none; object-fit: contain; }
+.loadingBrand { display: inline-flex; align-items: baseline; gap: 5px; color: var(--ink); font-size: 1.05rem; font-weight: var(--fw-bold); }
+.loadingBrand strong { font-weight: var(--fw-bold); }
+.loadingAi { color: var(--muted); font-size: .68em; font-weight: var(--fw-semibold); line-height: 1; }
+.loadingBody { display: grid; min-height: 0; grid-template-columns: 238px minmax(0, 1fr); }
+.loadingSide { display: flex; flex-direction: column; gap: 18px; padding: 28px 24px; border-right: 1px solid var(--rule); background: var(--surface-2); }
+.loadingSide i, .loadingTitle, .loadingPanel i { display: block; border-radius: var(--radius-xs); background: var(--color-surface-sunken); animation: shellPulse 1.2s ease-in-out infinite alternate; }
+.loadingSide i { width: 74%; height: 10px; }
+.loadingSide i:nth-child(2) { width: 58%; }
+.loadingSide i:nth-child(3) { width: 82%; }
+.loadingSide i:nth-child(4) { width: 66%; }
+.loadingMain { width: 100%; max-width: 1360px; margin: 0 auto; padding: 26px 30px 40px; }
+.loadingStatus { display: block; margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-body-sm); }
+.loadingTitle { width: 190px; height: 24px; margin-bottom: var(--space-5); }
+.loadingPanel { min-height: 220px; padding: var(--space-5); border: 1px solid var(--rule); border-radius: var(--radius-md); background: var(--white); }
+.loadingPanel i { width: 42%; height: 12px; margin-bottom: var(--space-4); }
+.loadingPanel i:nth-child(2) { width: 76%; }
+.loadingPanel i:nth-child(3) { width: 61%; }
+@keyframes shellPulse { to { opacity: .58; } }
+@media (max-width: 1024px) { .loadingBody { grid-template-columns: 1fr; } .loadingSide { display: none; } }
+@media (max-width: 640px) { .loadingTop { padding-inline: var(--space-4); } .loadingMain { padding: 22px var(--space-4) 32px; } }
+@media (prefers-reduced-motion: reduce) { .loadingSide i, .loadingTitle, .loadingPanel i { animation: none; } }

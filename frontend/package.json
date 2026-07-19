@@ -6,7 +6,7 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start -p 3100",
-    "test": "tsc --target ES2021 --module commonjs --moduleResolution node --esModuleInterop --strict --skipLibCheck --outDir node_modules/.cache/nexa-tests test/candidate-models.test.ts src/features/modelgroup/model/candidate-models.ts && node node_modules/.cache/nexa-tests/test/candidate-models.test.js",
+    "test": "tsc --target ES2021 --module commonjs --moduleResolution node --esModuleInterop --strict --skipLibCheck --outDir node_modules/.cache/nexa-tests test/candidate-models.test.ts test/registration.test.ts test/token-form.test.ts test/admin-dashboard.test.ts test/profit-assembly.test.ts test/billing-format.test.ts test/balance-state.test.ts src/features/modelgroup/model/candidate-models.ts src/features/account/model/registration.model.ts src/features/token/model/token-form.model.ts src/features/dashboard/model/admin-dashboard-assembly.ts src/features/profit/model/profit-assembly.ts src/features/billing/model/billing-format.ts src/features/account/model/balance-state.ts && node node_modules/.cache/nexa-tests/test/candidate-models.test.js && node node_modules/.cache/nexa-tests/test/registration.test.js && node node_modules/.cache/nexa-tests/test/token-form.test.js && node node_modules/.cache/nexa-tests/test/admin-dashboard.test.js && node node_modules/.cache/nexa-tests/test/profit-assembly.test.js && node node_modules/.cache/nexa-tests/test/billing-format.test.js && node node_modules/.cache/nexa-tests/test/balance-state.test.js",
     "lint": "next lint",
     "gen:api": "openapi-typescript ../docx/product-factory/07_dev_contract/final/openapi.yaml -o src/shared/api/schema.ts"
   },

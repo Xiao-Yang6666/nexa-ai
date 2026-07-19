@@ -59,6 +59,16 @@
 .err {
   color: var(--color-danger);
 }
+.retryButton {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-primary-600);
+  font: inherit;
+  cursor: pointer;
+}
 
 /* 行操作 */
 .rowActs {
@@ -212,6 +222,26 @@
   text-align: center;
   color: var(--color-text-muted);
   font-size: var(--text-body-sm);
+}
+.modelRequestState {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-body-sm);
+}
+.modelRequestError {
+  color: var(--color-danger);
+}
+.modelRequestState button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-600);
+  font: inherit;
+  cursor: pointer;
 }
 
 @media (max-width: 768px) {

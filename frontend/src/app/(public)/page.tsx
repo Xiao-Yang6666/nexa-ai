@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { PublicShell, HomeHero } from '@/features/marketing';
 
 export const metadata: Metadata = {
-  title: 'Nexa·AI — 满血直连，只付零头',
+  title: 'Nexa AI - 和你需要的模型对话',
   description:
-    'Nexa·AI 聚合直连 OpenAI / Anthropic / Google / DeepSeek 等全球大模型，一个 base_url 接入所有模型，按量付费只付零头。',
+    '在网页中直接开始对话，也可通过兼容协议接入当前模型目录。',
 };
 
 /**

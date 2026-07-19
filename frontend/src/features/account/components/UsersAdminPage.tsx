@@ -10,6 +10,7 @@ import {
   type UserRowVM,
 } from '@/features/account/model/users-admin.model';
 import { UserBalanceModal } from './UserBalanceModal';
+import { updateBalanceUser } from '@/features/account/model/balance-state';
 import {
   useModelGroups,
   useUserModelGroups,
@@ -236,10 +237,11 @@ export function UsersAdminPage() {
         <input
           className={styles.srch}
           type="search"
-          placeholder="搜索用户名 / 邮箱 / ID"
+          placeholder="筛选当前页用户名 / 邮箱 / ID"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <span className={styles.filterScope}>仅筛选当前页</span>
       </section>
 
       {/* Table */}
@@ -496,7 +498,11 @@ export function UsersAdminPage() {
       </aside>
 
       {/* 余额管理弹窗（居中） */}
-      <UserBalanceModal user={balanceUser} onClose={() => setBalanceUser(null)} />
+      <UserBalanceModal
+        user={balanceUser}
+        onClose={() => setBalanceUser(null)}
+        onBalanceChange={(balanceUsd) => setBalanceUser((current) => updateBalanceUser(current, balanceUsd))}
+      />
     </AppShell>
   );
 }

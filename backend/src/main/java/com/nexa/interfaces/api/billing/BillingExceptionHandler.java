@@ -4,6 +4,7 @@ import com.nexa.domain.kernel.DomainException;
 import com.nexa.domain.billing.exception.RedemptionAlreadyUsedException;
 import com.nexa.domain.billing.exception.RedemptionExpiredException;
 import com.nexa.domain.billing.exception.RedemptionInvalidException;
+import com.nexa.domain.billing.exception.PaymentUnavailableException;
 import com.nexa.interfaces.web.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +32,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  */
 @RestControllerAdvice(basePackages = "com.nexa.interfaces.api.billing")
 public class BillingExceptionHandler {
+
+    /** 未接入真实支付渠道时明确返回 503，调用方不得把它当作可纠正的下单参数错误。 */
+    @ExceptionHandler(PaymentUnavailableException.class)
+    public ResponseEntity<ApiResponse<Void>> handlePaymentUnavailable(PaymentUnavailableException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.error(e.getMessage()));
+    }
 
     /**
      * 计费域领域异常统一 → 400（业务校验失败，客户端可纠正）。

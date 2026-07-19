@@ -2,6 +2,7 @@ package com.nexa.application.relay;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexa.application.billing.port.UserQuotaAccount;
+import com.nexa.domain.billing.vo.Quota;
 import com.nexa.domain.model.repository.PublicModelRepository;
 import com.nexa.domain.relay.exception.NoAvailableChannelException;
 import com.nexa.domain.relay.model.RelayLog;
@@ -68,6 +69,7 @@ class RelayForwardUseCaseRetryTest {
         KeyLimitGuard keyLimitGuard = mock(KeyLimitGuard.class);
         PublicModelRepository publicModelRepo = mock(PublicModelRepository.class);
         userQuotaAccount = mock(UserQuotaAccount.class);
+        when(userQuotaAccount.balanceOf(anyLong())).thenReturn(Quota.of(1_000L));
         tokenRepository = mock(TokenRepository.class);
         accountSelection = new StubAccountSelection();
 
@@ -178,6 +180,19 @@ class RelayForwardUseCaseRetryTest {
         // 账号池为空 → 首次即抛 NoAvailableChannelException。
         org.junit.jupiter.api.Assertions.assertThrows(NoAvailableChannelException.class,
                 () -> useCase.forward(PATH, BODY, auth));
+    }
+
+    @Test
+    void zeroBalanceIsRejectedBeforeCallingUpstream() {
+        when(userQuotaAccount.balanceOf(auth.userId())).thenReturn(Quota.ZERO);
+        accountSelection.add(account(1L));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.nexa.domain.relay.exception.InsufficientQuotaException.class,
+                () -> useCase.forward(PATH, BODY, auth));
+
+        verify(upstreamHttpPort, org.mockito.Mockito.never()).send(any());
+        verify(userQuotaAccount, org.mockito.Mockito.never()).recordConsumption(anyLong(), any());
     }
 
     /** 内存账号选择桩：按候选列表 + excludeAccountIds 返回下一个未尝试账号。 */

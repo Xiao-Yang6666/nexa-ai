@@ -15,6 +15,7 @@ export interface UserBalanceModalProps {
   /** 目标用户；null = 关闭 */
   user: { id: number; name: string; balanceUsd: number } | null;
   onClose: () => void;
+  onBalanceChange?: (balanceUsd: number) => void;
 }
 
 function fmtTs(ts: number | undefined | null): string {
@@ -35,7 +36,7 @@ function fmtUsd(v: number | undefined): string {
  * 三区：① 充值/扣费（金额+备注+按钮，显示当前余额）；② 账变流水（充值/扣费/兑换/自助）。
  * 充值/扣费走 admin 端点，成功后流水与列表自动刷新；兑换流水统一在账变日志（type=REDEEM）。
  */
-export function UserBalanceModal({ user, onClose }: UserBalanceModalProps) {
+export function UserBalanceModal({ user, onClose, onBalanceChange }: UserBalanceModalProps) {
   const open = user != null;
   const [amount, setAmount] = useState('');
   const [remark, setRemark] = useState('');
@@ -55,7 +56,8 @@ export function UserBalanceModal({ user, onClose }: UserBalanceModalProps) {
     if (Number.isNaN(amt) || amt <= 0) { setErr('请输入大于 0 的金额'); return; }
     try {
       const mut = kind === 'credit' ? creditMut : debitMut;
-      await mut.mutateAsync({ id: user!.id, amount: amt, remark: remark.trim() || undefined });
+      const nextBalanceUsd = await mut.mutateAsync({ id: user!.id, amount: amt, remark: remark.trim() || undefined });
+      if (Number.isFinite(nextBalanceUsd)) onBalanceChange?.(nextBalanceUsd);
       reset();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : '操作失败，请稍后重试');

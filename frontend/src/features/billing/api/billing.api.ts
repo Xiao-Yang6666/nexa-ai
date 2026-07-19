@@ -4,7 +4,7 @@
  * 客户端零泄露：所有出参均为 self-scope 客户视图，无成本/利润/供应商。
  */
 import { http } from '@/shared/api';
-import type { UserView, LogStat, UserLogView, TopUpRequest } from '@/shared/api';
+import type { UserView, LogStat, UserLogView } from '@/shared/api';
 
 /**
  * 获取本人账户信息（余额 quota / 已用 used_quota / 累计邀请额度）。
@@ -36,22 +36,6 @@ export interface TopupLogPage {
  */
 export function getRechargeLogs(page = 1, pageSize = 20): Promise<TopupLogPage> {
   return http.get<TopupLogPage>('/api/log/self', {
-    query: { type: 1, page, page_size: pageSize },
+    query: { type: 1, p: page, page_size: pageSize },
   });
-}
-
-/** 充值下单结果（openapi data: TopUpUserView，字段以后端为准，宽松接收）。 */
-export interface TopUpResult {
-  /** 支付跳转链接 / 二维码（pending） */
-  pay_url?: string;
-  trade_no?: string;
-  [k: string]: unknown;
-}
-
-/**
- * 发起充值下单。
- * openapi: POST /api/topup (F-2044) → ApiResponse{ data: TopUpUserView(pending) }
- */
-export function createTopUp(req: TopUpRequest): Promise<TopUpResult> {
-  return http.post<TopUpResult>('/api/topup', { json: req });
 }

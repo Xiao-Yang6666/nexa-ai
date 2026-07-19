@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import { usePathname, useRouter } from 'next/navigation';
 import { useSelf, ROLE } from '@/features/account/model/account.model';
+import styles from './RouteShellLayout.module.css';
 
 export interface RouteShellLayoutProps {
   /** 本路由组要求的最低角色：COMMON(控制台) / ADMIN(管理台) / ROOT(超管专属页) */
@@ -26,14 +28,12 @@ export interface RouteShellLayoutProps {
  */
 export function RouteShellLayout({ minRole, manageScheme = true, children }: RouteShellLayoutProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const self = useSelf();
 
   useEffect(() => {
     if (!manageScheme) return;
-    document.documentElement.setAttribute('data-scheme', 'dark');
-    return () => {
-      document.documentElement.removeAttribute('data-scheme');
-    };
+    document.documentElement.removeAttribute('data-scheme');
   }, [manageScheme]);
 
   const insufficient = self.isSuccess && self.data.role < minRole;
@@ -44,24 +44,46 @@ export function RouteShellLayout({ minRole, manageScheme = true, children }: Rou
       router.replace('/dashboard');
     }
     if (self.isError) {
-      router.replace('/login');
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
-  }, [insufficient, self.isError, router]);
+  }, [insufficient, pathname, self.isError, router]);
 
   // 鉴权未决 / 越权 / 出错：渲染占位，避免受限界面在重定向前一闪而过（防越权窥视）。
   // COMMON 区也在 isPending 时占位，待 self 落定后再渲染（菜单角色过滤才准确）。
   if (self.isPending || insufficient || self.isError) {
     return (
-      <div
-        style={{
-          minHeight: '100dvh',
-          display: 'grid',
-          placeItems: 'center',
-          color: 'var(--text-muted, #8b93a7)',
-          fontSize: 14,
-        }}
-      >
-        正在校验访问权限…
+      <div className={styles.loadingShell} role="status" aria-live="polite">
+        <header className={styles.loadingTop}>
+          <Image
+            className={styles.loadingMark}
+            src="/images/brand/nexa-mark.svg"
+            alt=""
+            width={28}
+            height={28}
+            priority
+          />
+          <span className={styles.loadingBrand}>
+            <strong>Nexa</strong>
+            <span className={styles.loadingAi}>AI</span>
+          </span>
+        </header>
+        <div className={styles.loadingBody}>
+          <aside className={styles.loadingSide} aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </aside>
+          <main className={styles.loadingMain}>
+            <span className={styles.loadingStatus}>正在校验访问权限…</span>
+            <div className={styles.loadingTitle} aria-hidden="true" />
+            <div className={styles.loadingPanel} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </div>
+          </main>
+        </div>
       </div>
     );
   }

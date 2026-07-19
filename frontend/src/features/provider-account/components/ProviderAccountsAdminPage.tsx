@@ -962,7 +962,7 @@ export function ProviderAccountsAdminPage() {
             </div>
             <input
               className="input"
-              placeholder="gpt-4o, gpt-4o-mini, o1"
+              placeholder="gpt-5.6, gpt-5.6-sol, gpt-5.6-terra"
               value={form.models}
               onChange={(e) => setForm((f) => ({ ...f, models: e.target.value }))}
             />
@@ -1016,7 +1016,7 @@ export function ProviderAccountsAdminPage() {
               <>
                 <textarea
                   className={`input ${styles.taArea} ${styles.cellmono}`}
-                  placeholder={'{"gpt-4":"gpt-4-turbo"}'}
+                  placeholder={'{"gpt-5.6":"gpt-5.6-sol"}'}
                   value={form.modelMapping}
                   onChange={(e) => setForm((f) => ({ ...f, modelMapping: e.target.value }))}
                 />
@@ -1045,14 +1045,14 @@ export function ProviderAccountsAdminPage() {
                       <div className={styles.mapRow} key={idx}>
                         <input
                           className={`input ${styles.cellmono}`}
-                          placeholder="gpt-4"
+                          placeholder="gpt-5.6"
                           value={r.a}
                           onChange={(e) => updateMapRow(idx, 'a', e.target.value)}
                         />
                         <span className={styles.mapArrow}>→</span>
                         <input
                           className={`input ${styles.cellmono}`}
-                          placeholder="gpt-4-turbo"
+                          placeholder="gpt-5.6-sol"
                           value={r.b}
                           onChange={(e) => updateMapRow(idx, 'b', e.target.value)}
                         />
@@ -1163,7 +1163,7 @@ export function ProviderAccountsAdminPage() {
                 <input
                   className={`input ${styles.cellmono}`}
                   list="test-model-options"
-                  placeholder="gpt-4o-mini"
+                  placeholder="gpt-5.6"
                   value={testModelName}
                   onChange={(e) => setTestModelName(e.target.value)}
                   disabled={testRunning}

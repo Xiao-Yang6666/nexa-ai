@@ -118,7 +118,7 @@ export function RedeemPage() {
   const [batchAmt, setBatchAmt] = useState('10');
   const [batchDays, setBatchDays] = useState('180');
   const [batchList, setBatchList] = useState<string[] | null>(null);
-  const [batchExtra, setBatchExtra] = useState(0);
+  const [generationError, setGenerationError] = useState<string | null>(null);
 
   /* 筛选（客户端过滤当前页；后端列表暂无状态/批次过滤参数） */
   const [fStatus, setFStatus] = useState('');
@@ -151,34 +151,41 @@ export function RedeemPage() {
 
   async function handleGenSingle() {
     setSingleResult(null);
+    setGenerationError(null);
     const usd = parseFloat(singleAmt) || 0;
     const days = parseInt(singleDays, 10) || 0;
-    if (usd <= 0) return;
-    const keys = await genMutation.mutateAsync({
-      name: '单个生成',
-      quota: usdToQuota(usd),
-      count: 1,
-      expired_time: daysToExpiry(days),
-    });
-    setSingleResult(keys[0] ?? null);
+    if (usd <= 0) return setGenerationError('兑换码面额必须大于 0');
+    try {
+      const keys = await genMutation.mutateAsync({
+        name: '单个生成',
+        quota: usdToQuota(usd),
+        count: 1,
+        expired_time: daysToExpiry(days),
+      });
+      setSingleResult(keys[0] ?? null);
+    } catch (e) {
+      setGenerationError(e instanceof ApiError ? e.message : '生成兑换码失败，请重试');
+    }
   }
 
   async function handleGenBatch() {
     setBatchList(null);
-    setBatchExtra(0);
+    setGenerationError(null);
     const usd = parseFloat(batchAmt) || 0;
     const days = parseInt(batchDays, 10) || 0;
     const n = Math.max(1, Math.min(1000, parseInt(batchCount, 10) || 1));
-    if (usd <= 0) return;
-    const keys = await genMutation.mutateAsync({
-      name: `B-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-      quota: usdToQuota(usd),
-      count: n,
-      expired_time: daysToExpiry(days),
-    });
-    const preview = keys.slice(0, 30);
-    setBatchList(preview);
-    setBatchExtra(keys.length > 30 ? keys.length - 30 : 0);
+    if (usd <= 0) return setGenerationError('兑换码面额必须大于 0');
+    try {
+      const keys = await genMutation.mutateAsync({
+        name: `B-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+        quota: usdToQuota(usd),
+        count: n,
+        expired_time: daysToExpiry(days),
+      });
+      setBatchList(keys);
+    } catch (e) {
+      setGenerationError(e instanceof ApiError ? e.message : '批量生成失败，请重试');
+    }
   }
 
   function handleExportBatch() {
@@ -293,14 +300,14 @@ export function RedeemPage() {
           {batchList && (
             <div className={styles.resultBox}>
               <div className={styles.resultList}>
-                {batchList.map((c, i) => (
+                {batchList.slice(0, 30).map((c, i) => (
                   <div className={styles.ci} key={`${c}-${i}`}>
                     {c}
                   </div>
                 ))}
-                {batchExtra > 0 && (
+                {batchList.length > 30 && (
                   <div className={`${styles.ci} ${styles.ciMuted}`}>
-                    … 其余 {batchExtra} 个已生成，「复制全部」获取
+                    … 其余 {batchList.length - 30} 个已生成，「复制全部」获取
                   </div>
                 )}
               </div>
@@ -308,17 +315,18 @@ export function RedeemPage() {
           )}
         </div>
       </section>
+      {generationError ? <div className={styles.generationError} role="alert">{generationError}</div> : null}
 
       {/* FilterBar */}
       <section className={`${styles.filterbar} nx-fade`}>
-        <select className={styles.sel} value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
+        <select className={styles.sel} aria-label="筛选当前页状态" value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
           <option value="">全部状态</option>
           <option value="unused">未使用</option>
           <option value="used">已使用</option>
           <option value="expired">已过期</option>
           <option value="disabled">已禁用</option>
         </select>
-        <select className={styles.sel} value={fBatch} onChange={(e) => setFBatch(e.target.value)}>
+        <select className={styles.sel} aria-label="筛选当前页批次" value={fBatch} onChange={(e) => setFBatch(e.target.value)}>
           <option value="">全部批次</option>
           {batchOptions.map((b) => (
             <option key={b} value={b}>
@@ -329,10 +337,11 @@ export function RedeemPage() {
         <input
           className={styles.srch}
           type="search"
-          placeholder="搜索兑换码 / 使用者"
+          placeholder="筛选当前页兑换码 / 使用者"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <span className={styles.scopeNote}>仅筛选当前页</span>
         <span className={styles.grow} />
       </section>
 

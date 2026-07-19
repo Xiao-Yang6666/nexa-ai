@@ -79,6 +79,8 @@ public class SecurityConfig {
                         // 与 .cors() 互补：即便 CorsFilter 已短路预检，此处显式 permitAll 兜底，确保
                         // 任何 OPTIONS 不被后续路径级角色门槛拦成 403。
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // 排行榜是公开只读视图：仅精确放行 GET，其他方法仍落入 authenticated()。
+                        .requestMatchers(HttpMethod.GET, "/api/rankings").permitAll()
                         .requestMatchers(
                                 "/api/user/register",   // F-1001 注册
                                 "/api/user/login",       // F-1002 登录
@@ -169,7 +171,15 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(corsProperties.getAllowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
+        config.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "Origin",
+                "X-Requested-With",
+                "X-Api-Key",
+                "Anthropic-Version",
+                "Anthropic-Beta"));
         config.setExposedHeaders(List.of("Authorization"));
         // 前端带 JWT/session cookie，须允许凭证；与通配 origin 互斥，故上面用具体 origin 白名单。
         config.setAllowCredentials(true);

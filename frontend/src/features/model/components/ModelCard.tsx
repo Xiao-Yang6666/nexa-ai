@@ -1,12 +1,10 @@
 'use client';
 
-import { useRef } from 'react';
 import type { ModelCardVM } from '../model/model.model';
-import { VendorAvatar } from './VendorAvatar';
 import styles from './ModelsPage.module.css';
 
-/** 价格格式化：<1 保 3 位、≥1 保 2 位，去尾零。 */
-export function fmtPrice(v: number): string {
+/** 倍率格式化：<1 保 3 位、≥1 保 2 位，去尾零。 */
+export function fmtRatio(v: number): string {
   const s = v < 1 ? v.toFixed(3) : v.toFixed(2);
   return s.replace(/\.?0+$/, '');
 }
@@ -18,31 +16,16 @@ export interface ModelCardProps {
 
 /**
  * ModelCard — 模型广场卡片。
- * 头像 + 名称 + 标签 + 上下文 + 起步价（多分组时显示"N 档可选 · $X 起"）。
- * Spotlight 光斑随鼠标移动（--mx/--my）。点击/回车打开详情抽屉看分组价格对比。
+ * 名称 + 公开描述 + 基础倍率 + 可见分组数。
+ * 点击/回车打开详情抽屉查看计费倍率。
  *
  * 零泄露：只展示 VM 白名单字段——无成本/利润/上游模型 B/供应商。
  */
 export function ModelCard({ model, onOpen }: ModelCardProps) {
-  const ref = useRef<HTMLButtonElement>(null);
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    el.style.setProperty('--my', `${e.clientY - r.top}px`);
-  };
-
-  // 多分组：卡片价以「起步价」展示（$X 起），点开详情看完整对比。
-  const multiGroup = model.groups.length > 1;
-
   return (
     <button
-      ref={ref}
       type="button"
       className={styles.mcard}
-      onPointerMove={handlePointerMove}
       onClick={() => onOpen(model)}
       aria-label={`查看 ${model.modelName} 详情`}
     >
@@ -53,45 +36,26 @@ export function ModelCard({ model, onOpen }: ModelCardProps) {
         </svg>
       </span>
       <div className={styles.top}>
-        <VendorAvatar vendor={model.vendor} />
+        <span className={styles.modelGlyph} aria-hidden="true">AI</span>
         <div>
           <p className={styles.nmRow}>
             <span className={styles.nm}>{model.displayName || model.modelName}</span>
           </p>
-          <div className={styles.vd}>{model.vendor}</div>
+          <div className={styles.vd}>{model.modelName}</div>
         </div>
-      </div>
-      <div className={styles.tags}>
-        {model.tags.slice(0, 3).map((t) => (
-          <span key={t} className={styles.tag}>
-            {t}
-          </span>
-        ))}
       </div>
       {model.description ? (
         <p className={styles.desc}>{model.description}</p>
       ) : null}
       <div className={styles.meta}>
-        <span className={styles.ctx}>
-          <span className={styles.k}>上下文</span>
-          <span className={styles.v}>{model.ctx}</span>
-        </span>
-        {model.fromPrice != null ? (
-          <div className={styles.price}>
-            {multiGroup ? (
-              <span className={styles.save}>{model.groups.length} 档可选</span>
-            ) : null}
-            <span className={styles.priceNexa}>
-              {multiGroup ? <span className={styles.u}>低至 </span> : null}
-              ${fmtPrice(model.fromPrice)}
-              <span className={styles.u}> /1M</span>
-            </span>
-          </div>
-        ) : (
-          <div className={styles.price}>
-            <span className={styles.priceNa}>价格以控制台为准</span>
-          </div>
-        )}
+        <span className={styles.endpoint}>{model.supportedEndpoint || '公开模型'}</span>
+        <div className={styles.billingMeta}>
+          <span className={styles.groupCount}>{model.groups.length} 个可见分组</span>
+          <span className={styles.baseRatio}>
+            <span className={styles.ratioLabel}>基础倍率 </span>
+            {model.basePriceRatio != null ? `×${fmtRatio(model.basePriceRatio)}` : '—'}
+          </span>
+        </div>
       </div>
     </button>
   );

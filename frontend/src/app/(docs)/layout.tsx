@@ -7,5 +7,5 @@ import type { ReactNode } from 'react';
  * 每个 page.tsx 自行包 DocsShell（因 ToC 每页不同，需在页面层注入）。
  */
 export default function DocsLayout({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+  return <div className="docs-theme">{children}</div>;
 }

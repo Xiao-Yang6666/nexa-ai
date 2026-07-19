@@ -178,21 +178,31 @@ public class UserController {
     }
 
     /**
+     * 组装立即失效的会话 Cookie。浏览器端无法删除 {@code HttpOnly} Cookie，登出响应必须由
+     * 服务端用相同 name/path 覆盖并设置 {@code Max-Age=0}，否则刷新页面后旧 JWT 仍会继续生效。
+     */
+    private String buildExpiredSessionCookie() {
+        return SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax";
+    }
+
+    /**
      * 用户登出（F-1003）。
      *
      * <p>对齐 openapi.yaml {@code GET /api/user/logout}。本切片会话承载于无状态 JWT，
-     * <b>服务端不维护会话表</b>，登出语义由客户端主动丢弃本地令牌实现，服务端只回执成功
-     * （无会话亦幂等成功，符合 openapi「登出成功（无会话幂等）」）。</p>
+     * <b>服务端不维护会话表</b>，但浏览器凭据保存在 {@code HttpOnly} Cookie，客户端 JavaScript
+     * 无法主动删除。因此响应必须覆盖同名 Cookie 并立即过期；无会话时仍幂等成功。</p>
      *
      * <p>注意（设计取舍）：无状态 JWT 下「服务端令牌黑名单」需引入额外存储（Redis）维护已撤销 jti
      * 直至自然过期，本切片不引入以保持最小切片；安全上依赖短 TTL 令牌 + 客户端丢弃。
      * TODO 后续 wave 若需「即时失效」语义，再在会话/网关层加 jti 黑名单。</p>
      *
+     * @param response HTTP 响应（用于让 session Cookie 立即过期）
      * @return 成功信封（无会话也幂等成功）
      */
     @GetMapping("/logout")
-    public ApiResponse<Void> logout() {
-        // 无状态 JWT：服务端无会话可清，客户端丢弃令牌即登出。此处只回执，保持幂等。
+    public ApiResponse<Void> logout(HttpServletResponse response) {
+        // 无状态 JWT 无服务端会话可删；通过过期 HttpOnly Cookie 完成浏览器端登出。
+        response.addHeader(HttpHeaders.SET_COOKIE, buildExpiredSessionCookie());
         return ApiResponse.ok("logout success");
     }
 

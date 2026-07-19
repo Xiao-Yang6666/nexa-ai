@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { installMock } from '@/shared/api';
+import { ApiError, installMock } from '@/shared/api';
 
 /**
  * 全局 Provider 壳：React Query + 开发期 mock 安装。
@@ -19,7 +19,20 @@ export function Providers({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { retry: 1, refetchOnWindowFocus: false },
+          queries: {
+            retry: (failureCount, error) => {
+              if (
+                error instanceof ApiError &&
+                ((error.status === 0 &&
+                  error.message === '请求超时，请稍后重试') ||
+                  (error.status >= 400 && error.status < 500))
+              ) {
+                return false;
+              }
+              return failureCount < 1;
+            },
+            refetchOnWindowFocus: false,
+          },
           mutations: { retry: 0 },
         },
       }),

@@ -16,5 +16,5 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <>{children}</>;
+  return <div className="public-theme">{children}</div>;
 }

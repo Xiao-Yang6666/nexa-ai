@@ -33,7 +33,8 @@ export class ApiError extends Error {
  * API base。开发期默认走同源（Next rewrites / mock 拦截）；
  * 可用 NEXT_PUBLIC_API_BASE 覆盖指向真实后端。
  */
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? '').trim().replace(/\/+$/, '');
+const REQUEST_TIMEOUT_MS = 12_000;
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   /** JSON body（自动 stringify + 设 Content-Type） */
@@ -59,55 +60,95 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
  */
 export async function request<T>(
   path: string,
-  { json, query, headers, ...init }: RequestOptions = {},
+  { json, query, headers, signal: callerSignal, ...init }: RequestOptions = {},
 ): Promise<T> {
-  let res: Response;
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortFromCaller = () => {
+    if (!controller.signal.aborted) {
+      controller.abort(callerSignal?.reason);
+    }
+  };
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      abortFromCaller();
+    } else {
+      callerSignal.addEventListener('abort', abortFromCaller, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => {
+    if (!controller.signal.aborted) {
+      timedOut = true;
+      controller.abort();
+    }
+  }, REQUEST_TIMEOUT_MS);
+
   try {
-    res = await fetch(buildUrl(path, query), {
-      credentials: 'include',
-      headers: {
-        ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...headers,
-      },
-      body: json !== undefined ? JSON.stringify(json) : undefined,
-      ...init,
-    });
-  } catch (e) {
-    throw new ApiError(
-      e instanceof Error ? e.message : '网络请求失败，请检查网络连接',
-      0,
-      false,
-    );
-  }
-
-  let payload: unknown = null;
-  const text = await res.text();
-  if (text) {
+    let res: Response;
     try {
-      payload = JSON.parse(text);
-    } catch {
-      payload = null;
+      res = await fetch(buildUrl(path, query), {
+        credentials: 'include',
+        headers: {
+          ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...headers,
+        },
+        body: json !== undefined ? JSON.stringify(json) : undefined,
+        ...init,
+        signal: controller.signal,
+      });
+    } catch (e) {
+      if (timedOut) {
+        throw new ApiError('请求超时，请稍后重试', 0, false);
+      }
+      throw new ApiError(
+        e instanceof Error ? e.message : '网络请求失败，请检查网络连接',
+        0,
+        false,
+      );
     }
-  }
 
-  if (!res.ok) {
-    const msg =
-      isEnvelope(payload) && payload.message
-        ? payload.message
-        : `请求失败（${res.status}）`;
-    throw new ApiError(msg, res.status, false);
-  }
-
-  // 多数端点是 ApiResponse 包络；解包并按 success 判定业务结果
-  if (isEnvelope(payload)) {
-    if (payload.success === false) {
-      throw new ApiError(payload.message ?? '操作失败', res.status, true);
+    let payload: unknown = null;
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (e) {
+      if (timedOut) {
+        throw new ApiError('请求超时，请稍后重试', 0, false);
+      }
+      throw e;
     }
-    return payload.data as T;
-  }
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = null;
+      }
+    }
 
-  // 非包络端点（如 relay 透传），直接返回原始 payload
-  return payload as T;
+    if (!res.ok) {
+      const msg =
+        isEnvelope(payload) && payload.message
+          ? payload.message
+          : `请求失败（${res.status}）`;
+      throw new ApiError(msg, res.status, false);
+    }
+
+    // 多数端点是 ApiResponse 包络；解包并按 success 判定业务结果
+    if (isEnvelope(payload)) {
+      if (payload.success === false) {
+        throw new ApiError(payload.message ?? '操作失败', res.status, true);
+      }
+      return payload.data as T;
+    }
+
+    // 非包络端点（如 relay 透传），直接返回原始 payload
+    return payload as T;
+  } finally {
+    clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', abortFromCaller);
+  }
 }
 
 function isEnvelope(v: unknown): v is ApiEnvelope<unknown> {

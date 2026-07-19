@@ -57,10 +57,11 @@ export function ModelGroupsPage() {
     drawerRef.current?.toggleAttribute('inert', !drawerOpen);
   }, [drawerOpen]);
 
-  const { data: rows = [], isLoading, isError, error } = useModelGroups(
+  const { data: rows = [], isLoading, isError, error, refetch: refetchGroups } = useModelGroups(
     fPolicy === '' ? undefined : fPolicy,
   );
-  const { data: candidateModels = [] } = useCandidateModels();
+  const candidateQuery = useCandidateModels(drawerOpen);
+  const candidateModels = useMemo(() => candidateQuery.data ?? [], [candidateQuery.data]);
   const createMut = useCreateModelGroup();
   const updateMut = useUpdateModelGroup();
   const toggleMut = useToggleModelGroupStatus();
@@ -234,7 +235,8 @@ export function ModelGroupsPage() {
               ) : isError ? (
                 <tr>
                   <td colSpan={9} className={styles.err}>
-                    加载失败：{error instanceof Error ? error.message : '请求出错'}
+                    <div>加载失败：{error instanceof Error ? error.message : '请求出错'}</div>
+                    <button className={styles.retryButton} type="button" onClick={() => refetchGroups()}>重试</button>
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
@@ -347,23 +349,31 @@ export function ModelGroupsPage() {
               onChange={(e) => setModelQuery(e.target.value)}
             />
             <div className={styles.modelPicker}>
-              {modelOptions.length === 0 ? (
+              {candidateQuery.isLoading ? (
+                <div className={styles.modelRequestState}>模型列表加载中…</div>
+              ) : null}
+              {candidateQuery.isError ? (
+                <div className={`${styles.modelRequestState} ${styles.modelRequestError}`} role="alert">
+                  <span>候选模型加载失败</span>
+                  <button type="button" onClick={() => candidateQuery.refetch()}>重试</button>
+                </div>
+              ) : null}
+              {!candidateQuery.isLoading && !candidateQuery.isError && modelOptions.length === 0 ? (
                 <div className={styles.modelEmpty}>无匹配模型</div>
-              ) : (
-                modelOptions.map((name) => {
-                  const checked = draft.models.includes(name);
-                  return (
-                    <label key={name} className={`${styles.modelOpt} ${checked ? styles.modelOptOn : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleModel(name)}
-                      />
-                      <span className="mono-num">{name}</span>
-                    </label>
-                  );
-                })
-              )}
+              ) : null}
+              {modelOptions.map((name) => {
+                const checked = draft.models.includes(name);
+                return (
+                  <label key={name} className={`${styles.modelOpt} ${checked ? styles.modelOptOn : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleModel(name)}
+                    />
+                    <span className="mono-num">{name}</span>
+                  </label>
+                );
+              })}
             </div>
           </div>
           <div>

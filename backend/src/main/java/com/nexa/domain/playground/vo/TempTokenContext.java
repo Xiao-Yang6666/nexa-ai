@@ -5,15 +5,15 @@ import java.util.Objects;
 /**
  * Playground 临时令牌上下文（值对象，F-4038）。
  *
- * <p>站内试用不持有用户真实 API token，而是按用户当前 {@code UsingGroup} 即时构造一个临时令牌上下文
- * {@code tempToken{ Name: "playground-<group>", Group: UsingGroup }}，经 {@code SetupContextForToken}
+ * <p>站内试用不持有用户真实 API token，而是按本次请求已通过访问校验的模型组即时构造临时令牌上下文
+ * {@code tempToken{ Name: "playground-<group>", Group: group }}，经 {@code SetupContextForToken}
  * 注入 relay 上下文后调用 {@code Relay}，按用户<b>实际额度</b>计费（落 Log，C→A 客户视图）。</p>
  *
  * <p>不变量：{@code userId} 必为正、{@code group} 非空白。令牌名固定形如 {@code playground-<group>}
  * （现网语义，用于日志/报表识别此请求来自站内试用）。不可变、按值相等（值对象，backend-engineer §2.4）。</p>
  *
  * <p>领域规则来源：API-ENDPOINTS §13 F-4038 副作用「以 {@code tempToken{ Name: "playground-<group>",
- * Group: UsingGroup }} 经 {@code SetupContextForToken} 后调 {@code Relay}」。</p>
+ * Group: group }} 经 {@code SetupContextForToken} 后调 {@code Relay}」。</p>
  */
 public final class TempTokenContext {
 
@@ -34,7 +34,7 @@ public final class TempTokenContext {
      * 为指定用户 + 分组构造站内试用临时令牌上下文。
      *
      * @param userId 当前登录用户 id（必 &gt; 0）
-     * @param group  用户当前使用分组 {@code UsingGroup}（非空白）
+     * @param group  已通过访问校验且包含请求模型的分组（非空白）
      * @return 临时令牌上下文
      * @throws IllegalArgumentException userId 非正或 group 空白
      */

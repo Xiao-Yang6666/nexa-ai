@@ -1,12 +1,6 @@
-import type { Metadata } from 'next';
-import { RechargePage } from '@/features/billing';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Nexa·AI · 余额充值',
-  description: '选择充值金额与支付方式，享受充值赠送优惠。',
-};
-
-/** /recharge 路由：余额充值页（控制台 ConsoleShell 内嵌）。 */
+/** 在线支付渠道尚未接入，旧充值地址统一回到账单页。 */
 export default function Page() {
-  return <RechargePage />;
+  redirect('/billing');
 }

@@ -9,7 +9,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UserView, LoginPayload, RegisterPayload, UserSetting } from '@/shared/api';
 import { ApiError } from '@/shared/api';
-import { getSelf, login, logout, register, saveSetting } from '../api/account.api';
+import { getRegistrationStatus, getSelf, login, logout, register } from '../api/account.api';
+import { toRegistrationCapabilities } from './registration.model';
+
+const AUTH_SESSION_HINT_KEY = 'nexa:known-session';
+
+function setAuthSessionHint(known: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (known) window.localStorage.setItem(AUTH_SESSION_HINT_KEY, '1');
+    else window.localStorage.removeItem(AUTH_SESSION_HINT_KEY);
+  } catch {
+    // Storage may be unavailable in restricted browser contexts; auth still relies on the server.
+  }
+}
+
+/** Non-sensitive hint used only to decide whether a public page should validate an existing session. */
+export function hasAuthSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(AUTH_SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 角色编码（与后端 domain/vo/Role 对齐：数值大小即权限高低）。
@@ -90,11 +113,16 @@ export function toAccountVM(u: UserView): AccountVM {
 
 /** 登录 mutation：成功后返回裁剪过的 AccountVM。 */
 export function useLogin() {
+  const qc = useQueryClient();
   return useMutation<AccountVM, ApiError, LoginPayload>({
     mutationFn: async (payload) => toAccountVM(await login(payload)),
+    onSuccess: () => {
+      setAuthSessionHint(true);
+      // 清除守卫跳转到登录页时缓存的 401，回跳后由 useSelf 重新获取有效会话。
+      qc.removeQueries({ queryKey: ['account', 'self'] });
+    },
   });
 }
-
 /** 注册 mutation。 */
 export function useRegister() {
   return useMutation<unknown, ApiError, RegisterPayload>({
@@ -111,6 +139,7 @@ export function useLogout() {
   return useMutation<unknown, ApiError, void>({
     mutationFn: () => logout(),
     onSettled: () => {
+      setAuthSessionHint(false);
       qc.removeQueries();
     },
   });
@@ -118,22 +147,32 @@ export function useLogout() {
 
 /** 本人信息查询 hook（GET /api/user/self）→ 裁剪后的 AccountVM。
  *  设 5min staleTime：self 跨页稳定，减少 AppShell 菜单因 refetch 抖动（角色兜底闪烁）。 */
-export function useSelf() {
+export function useSelf(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['account', 'self'],
-    queryFn: getSelf,
+    queryFn: async () => {
+      try {
+        const account = await getSelf();
+        setAuthSessionHint(true);
+        return account;
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          setAuthSessionHint(false);
+        }
+        throw error;
+      }
+    },
     select: toAccountVM,
     staleTime: 5 * 60 * 1000,
+    enabled: options.enabled ?? true,
   });
 }
 
-/** 保存个人设置 mutation（PUT /api/user/self/setting）；成功后刷新 self。 */
-export function useSaveSetting() {
-  const qc = useQueryClient();
-  return useMutation<unknown, ApiError, Record<string, unknown>>({
-    mutationFn: (setting) => saveSetting(setting),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['account', 'self'] });
-    },
+export function useRegistrationCapabilities() {
+  return useQuery({
+    queryKey: ['public', 'status'],
+    queryFn: getRegistrationStatus,
+    select: toRegistrationCapabilities,
+    staleTime: 60_000,
   });
 }

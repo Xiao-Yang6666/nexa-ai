@@ -5,7 +5,7 @@
 import { http } from '@/shared/api';
 import type {
   UserView, LoginPayload, RegisterPayload, UserAdminView, Pagination,
-  BalanceTransactionView, AdminBalanceAdjustRequest,
+  BalanceTransactionView, AdminBalanceAdjustRequest, StatusAggregateView,
 } from '@/shared/api';
 
 /** /api/user/ 管理端用户列表查询参数（对齐 openapi F-1008，分页）。 */
@@ -92,6 +92,11 @@ export function register(payload: RegisterPayload): Promise<unknown> {
   return http.post<unknown>('/api/user/register', { json: payload });
 }
 
+/** Anonymous registration capability snapshot. */
+export function getRegistrationStatus(): Promise<StatusAggregateView> {
+  return http.get<StatusAggregateView>('/api/status');
+}
+
 /**
  * 登出。openapi: GET /api/user/logout (F-1003)
  */
@@ -105,12 +110,4 @@ export function logout(): Promise<unknown> {
  */
 export function getSelf(): Promise<UserView> {
   return http.get<UserView>('/api/user/self');
-}
-
-/**
- * 保存本人个人设置。
- * openapi: PUT /api/user/self/setting (F-1014) → SuccessResponse
- */
-export function saveSetting(setting: Record<string, unknown>): Promise<unknown> {
-  return http.put<unknown>('/api/user/self/setting', { json: { setting } });
 }

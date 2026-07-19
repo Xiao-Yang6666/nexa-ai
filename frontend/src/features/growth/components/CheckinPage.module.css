@@ -163,7 +163,7 @@
 }
 .calCell.normal:hover {
   background: var(--color-surface-sunken);
-  transform: translateY(-1px);
+  transform: none;
 }
 .calCell.empty {
   background: transparent;

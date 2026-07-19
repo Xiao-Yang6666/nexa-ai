@@ -7,6 +7,7 @@ const nextConfig = {
     const backend = process.env.BACKEND_ORIGIN || 'http://localhost:8080';
     return [
       { source: '/api/:path*', destination: `${backend}/api/:path*` },
+      { source: '/pg/:path*', destination: `${backend}/pg/:path*` },
     ];
   },
 };

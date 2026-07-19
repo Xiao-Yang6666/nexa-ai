@@ -12,17 +12,17 @@ import {
   Section,
 } from '@/features/docs';
 import type { CodePane, TocItem } from '@/features/docs';
+import { RELAY_BASE } from '@/features/docs/model/relay-base';
 
 export const metadata: Metadata = {
   title: '认证说明 · Nexa·AI 文档',
-  description:
-    'Nexa·AI 使用 API Key（Bearer Token）进行身份认证。本页说明 Key 的获取、使用、权限模型与安全实践。',
+  description: '使用 Bearer Token 或 Anthropic x-api-key 访问 Nexa·AI Relay 端点。',
 };
 
 const TOC: TocItem[] = [
-  { id: 'keys', label: 'API Key 机制', level: 2 },
-  { id: 'header', label: '在请求头携带 Key', level: 2 },
-  { id: 'scope', label: '权限与限额', level: 2 },
+  { id: 'keys', label: 'API Key', level: 2 },
+  { id: 'header', label: '请求头', level: 2 },
+  { id: 'authorization', label: '有效性与授权', level: 2 },
   { id: 'security', label: '安全建议', level: 2 },
 ];
 
@@ -30,10 +30,9 @@ const HEADER_PANES: CodePane[] = [
   {
     lang: 'curl',
     label: 'curl',
-    code: `# 推荐用环境变量保存 Key，避免写入代码
-export NEXA_API_KEY="sk-nexa-..."
+    code: `export NEXA_API_KEY="sk-..."
 
-curl https://api.nexa.ai/v1/models \\
+curl ${RELAY_BASE}/models \\
   -H "Authorization: Bearer $NEXA_API_KEY"`,
   },
   {
@@ -42,39 +41,20 @@ curl https://api.nexa.ai/v1/models \\
     code: `import os
 from openai import OpenAI
 
-# 从环境变量读取，切勿硬编码到源码
 client = OpenAI(
-    base_url="https://api.nexa.ai/v1",
+    base_url="${RELAY_BASE}",
     api_key=os.environ["NEXA_API_KEY"],
 )`,
   },
   {
     lang: 'node',
-    label: 'Node',
+    label: 'Node.js',
     code: `import OpenAI from "openai";
 
-// 从 process.env 读取，绝不写入前端代码
 const client = new OpenAI({
-  baseURL: "https://api.nexa.ai/v1",
+  baseURL: "${RELAY_BASE}",
   apiKey: process.env.NEXA_API_KEY,
 });`,
-  },
-  {
-    lang: 'go',
-    label: 'Go',
-    code: `package main
-
-import (
-    "os"
-
-    "github.com/sashabaranov/go-openai"
-)
-
-func newClient() *openai.Client {
-    cfg := openai.DefaultConfig(os.Getenv("NEXA_API_KEY"))
-    cfg.BaseURL = "https://api.nexa.ai/v1"
-    return openai.NewClientWithConfig(cfg)
-}`,
   },
 ];
 
@@ -83,121 +63,71 @@ const UNAUTHORIZED_PANES: CodePane[] = [
     lang: 'json',
     label: '401 响应',
     code: `{
-  "error": {
-    "message": "Incorrect API key provided.",
-    "type": "invalid_request_error",
-    "code": "invalid_api_key"
-  }
+  "success": false,
+  "message": "invalid api key",
+  "data": null
 }`,
   },
 ];
 
-/** /docs/authentication 路由：认证说明页。S6 原型 authentication.html 工程化版本。 */
 export default function Page() {
   return (
     <DocsShell toc={TOC}>
       <Breadcrumb group="入门" page="认证说明" />
       <PageTitle>认证说明</PageTitle>
       <Lede>
-        Nexa·AI 使用 API Key 进行身份认证。所有对{' '}
-        <code>https://api.nexa.ai/v1</code> 的请求都必须在 HTTP 请求头中携带有效的
-        Bearer Token。本页说明 Key 的获取、使用、权限模型与安全实践。
+        所有 <code>/v1</code> Relay 请求都需要 API Key。Chat Completions 可使用 Bearer Token；
+        Claude Messages 也支持原生 <code>x-api-key</code> 请求头。不要使用控制台登录 JWT 代替。
       </Lede>
 
       <Section>
-        <H2 id="keys">API Key 机制</H2>
+        <H2 id="keys">API Key</H2>
         <p>
-          在控制台创建的每个 API Key 形如 <code>sk-nex...xxxx</code>。Key
-          一旦生成，完整明文仅展示一次，请立即妥善保存。Nexa
-          仅存储其哈希值，无法二次找回——遗失只能吊销重建。
+          在控制台的 <InlineLink href="/dashboard">API Keys</InlineLink> 页面创建 Key。
+          Key 形如 <code>sk-...</code>，应按应用和环境分别管理，并在不再使用时及时禁用或删除。
         </p>
-        <ul>
-          <li>每个账户可同时持有多个 Key，便于按环境（生产 / 测试）或按服务隔离。</li>
-          <li>Key 可随时在控制台吊销，吊销后立即失效。</li>
-          <li>建议为每个 Key 配置标签与到期时间，便于审计与轮换。</li>
-        </ul>
       </Section>
 
       <Section>
-        <H2 id="header">在请求头携带 Key</H2>
+        <H2 id="header">请求头</H2>
         <p>
-          认证方式为标准的 HTTP Bearer Token。在每个请求的{' '}
-          <code>Authorization</code> 头中传入 <code>Bearer</code> 前缀加你的 Key：
+          OpenAI 风格客户端在 <code>Authorization</code> 头中使用 <code>Bearer &lt;API_KEY&gt;</code>。
+          Claude 原生客户端可改用 <code>x-api-key</code>，并携带 <code>anthropic-version</code>。
+          两种方式都应从服务端环境变量读取 Key。
         </p>
         <CodeBlock panes={HEADER_PANES} />
-        <p>
-          若 Key 缺失、格式错误或已吊销，网关将返回{' '}
-          <code>401 Unauthorized</code>：
-        </p>
+        <p>Key 缺失、无效、禁用、过期或无剩余额度时，Relay 返回统一的 401 响应：</p>
         <CodeBlock panes={UNAUTHORIZED_PANES} />
       </Section>
 
       <Section>
-        <H2 id="scope">权限与限额</H2>
-        <p>每个 API Key 可在控制台配置独立的权限范围与用量上限，便于细粒度管控：</p>
-        <ParamTable
-          rows={[
-            {
-              name: '允许模型',
-              type: '—',
-              desc: (
-                <>
-                  限制该 Key 可调用的模型族，例如仅允许 <code>gpt-*</code> 或{' '}
-                  <code>claude-*</code>。
-                </>
-              ),
-            },
-            {
-              name: '月度额度',
-              type: '—',
-              desc: '设定该 Key 的消费上限（按美元或 token 计），超出后自动拒绝请求。',
-            },
-            {
-              name: '速率限制',
-              type: '—',
-              desc: (
-                <>
-                  每个 Key 独立的 RPM / TPM 上限，详见{' '}
-                  <InlineLink href="/docs/rate-limits">限流说明</InlineLink>。
-                </>
-              ),
-            },
-            {
-              name: 'IP 白名单',
-              type: '—',
-              desc: '可选，限定仅来自指定 IP 段的请求携带此 Key 时才被接受。',
-            },
-            {
-              name: '到期时间',
-              type: '—',
-              desc: '可设定 Key 自动失效时间，过期后需手动续期或重建。',
-            },
-          ]}
-        />
+        <H2 id="authorization">有效性与授权</H2>
+        <p>一次 Relay 调用会经过以下与 Key 相关的检查：</p>
+        <ParamTable rows={[
+          { name: '状态', type: 'enabled', desc: 'Key 必须处于启用状态。' },
+          { name: '到期时间', type: 'timestamp', desc: '设置了到期时间的 Key 必须尚未过期。' },
+          { name: '剩余额度', type: 'quota', desc: 'Key 需要启用无限额度，或仍有可用额度。' },
+          { name: '模型限制', type: 'model_limits', desc: '若配置了允许模型集合，请求模型必须在集合内。' },
+          { name: '端点限制', type: 'endpoint_limits', desc: '若配置了允许端点集合，请求协议必须获准。' },
+          { name: '所属分组', type: 'group', desc: '分组参与模型访问、账号路由和计费倍率选择。' },
+        ]} />
+        <Callout tone="info">
+          <strong>模型目录与调用授权是两层检查。</strong>
+          <InlineLink href="/docs/models">模型列表 API</InlineLink> 返回公开上架模型；实际调用还会检查当前 Key
+          与分组的访问范围。
+        </Callout>
       </Section>
 
       <Section>
         <H2 id="security">安全建议</H2>
         <Callout tone="warn">
-          <strong>切勿在前端或客户端暴露 API Key。</strong>浏览器、移动 App
-          等客户端代码可被任意用户查看，一旦泄露将被滥用并产生费用。请始终在受信任的服务端发起请求，由后端代理转发，或通过
-          BFF 模式中转。
+          <strong>不要把 API Key 放入浏览器或移动端代码。</strong>
+          应由受信任的服务端读取环境变量并发起 Relay 请求。
         </Callout>
         <ul>
-          <li>
-            <strong>使用环境变量</strong>：不要把 Key
-            硬编码进源码或提交到版本库；用 <code>.env</code> 配合密钥管理服务注入。
-          </li>
-          <li>
-            <strong>定期轮换</strong>：为 Key
-            设置到期时间并周期性更换；轮换时先创建新 Key、灰度切换、再吊销旧 Key。
-          </li>
-          <li>
-            <strong>最小权限</strong>：按服务拆分多个 Key，各自仅授予必要的模型与额度。
-          </li>
-          <li>
-            <strong>监控异常</strong>：在控制台开启用量告警，对突增的请求量或费用及时响应。
-          </li>
+          <li>不要把 Key 写入源码、日志、截图或版本库。</li>
+          <li>按应用与环境拆分 Key，缩小单个 Key 泄露后的影响范围。</li>
+          <li>发现异常调用时先禁用旧 Key，再更新服务端配置。</li>
         </ul>
       </Section>
     </DocsShell>

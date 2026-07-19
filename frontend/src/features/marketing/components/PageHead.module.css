@@ -1,133 +1,66 @@
 .head {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: var(--space-10) 0 var(--space-6);
+  padding: 52px 0 32px;
+  border-bottom: 1px solid var(--hd-line);
+  background: var(--hd-bg);
 }
-/* 招牌辉光层：teal 柔光团（内容页克制版，弱于首页 hero） */
-.head::before {
-  content: '';
-  position: absolute;
-  inset: -40% -10% auto -10%;
-  height: 160%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(40% 60% at 22% 20%, color-mix(in oklch, var(--color-primary-500) 30%, transparent), transparent 70%),
-    radial-gradient(36% 52% at 82% 8%, color-mix(in oklch, var(--hd-cyan) 22%, transparent), transparent 72%);
-  filter: blur(26px);
-  animation: aurora 24s var(--ease-in-out) infinite alternate;
-}
-/* 极淡细网格，径向 mask 收口 */
-.head::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.4;
-  background-image:
-    linear-gradient(var(--hd-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--hd-line) 1px, transparent 1px);
-  background-size: 56px 56px;
-  -webkit-mask-image: radial-gradient(90% 100% at 30% 0%, var(--hd-text) 20%, transparent 80%);
-  mask-image: radial-gradient(90% 100% at 30% 0%, var(--hd-text) 20%, transparent 80%);
-}
-@keyframes aurora {
-  0% {
-    transform: translate3d(-2%, 0, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(3%, 2%, 0) scale(1.08);
-  }
-}
+
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: var(--radius-full);
-  background: var(--hd-glass);
-  border: 1px solid var(--hd-line);
-  backdrop-filter: blur(8px);
-  font-size: var(--text-body-sm);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
   color: var(--hd-muted);
-  margin-bottom: var(--space-4);
-  opacity: 0;
-  animation: fadeUp var(--dur-4) 0.05s var(--ease-out) forwards;
+  font-size: var(--text-body-sm);
+  animation: arrive var(--dur-3) var(--ease-out) both;
 }
-.live {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-success);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-success) 30%, transparent);
-  animation: breath 2.4s var(--ease-in-out) infinite;
+
+.marker {
+  width: 10px;
+  height: 1px;
+  background: var(--hd-muted);
 }
+
 .title {
-  font-family: var(--font-brand);
-  font-size: var(--text-h1);
-  font-weight: var(--fw-bold);
-  letter-spacing: var(--tracking-tight);
   margin: 0 0 var(--space-3);
   color: var(--hd-text);
-  opacity: 0;
-  animation: fadeUp var(--dur-4) 0.12s var(--ease-out) forwards;
+  font-family: var(--font-brand);
+  font-size: 2.55rem;
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  line-height: var(--lh-tight);
+  animation: arrive var(--dur-3) 30ms var(--ease-out) both;
 }
+
 .accent {
-  background: linear-gradient(100deg, var(--color-primary-300), var(--hd-mint));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+  color: var(--color-primary-700);
 }
+
 .lead {
-  color: color-mix(in oklch, var(--hd-text) 72%, transparent);
-  font-size: var(--text-body-lg);
+  max-width: 680px;
   margin: 0;
-  max-width: 640px;
-  opacity: 0;
-  animation: fadeUp var(--dur-4) 0.2s var(--ease-out) forwards;
+  color: var(--hd-muted);
+  font-size: var(--text-body);
+  line-height: var(--lh-relaxed);
+  animation: arrive var(--dur-3) 60ms var(--ease-out) both;
 }
+
 .lead b {
   color: var(--hd-text);
   font-family: var(--font-mono);
   font-weight: var(--fw-semibold);
 }
 
-@keyframes fadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
 }
-@keyframes breath {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.3);
-    opacity: 0.65;
-  }
+
+@media (max-width: 640px) {
+  .head { padding: 36px 0 25px; }
+  .title { font-size: 2rem; }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .pill,
-  .title,
-  .lead {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
-  .head::before {
-    animation-duration: 48s !important;
-  }
-  .live {
-    animation-duration: 6s !important;
-  }
+  .pill, .title, .lead { animation: none; }
 }

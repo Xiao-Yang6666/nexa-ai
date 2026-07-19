@@ -16,7 +16,6 @@ export {
   useLogin,
   useRegister,
   useSelf,
-  useSaveSetting,
   toAccountVM,
   ROLE,
   roleLabel,

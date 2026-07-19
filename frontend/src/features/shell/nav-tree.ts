@@ -38,6 +38,10 @@ export interface NavGroup {
  */
 export const NAV: NavGroup[] = [
   {
+    group: 'Nexa Chat',
+    items: [{ id: 'chat', label: '开始对话', href: '/chat', ic: 'chat', minRole: ROLE.COMMON }],
+  },
+  {
     group: '概览',
     items: [{ id: 'dashboard', label: '仪表盘', href: '/dashboard', ic: 'gauge', minRole: ROLE.COMMON }],
   },
@@ -45,29 +49,32 @@ export const NAV: NavGroup[] = [
     group: '接入',
     items: [
       { id: 'keys', label: 'API 密钥', href: '/keys', ic: 'key', minRole: ROLE.COMMON },
-      // 用户自助模型映射（L1）暂下线，先保证核心全流程跑通，后期再优化：
-      // { id: 'model-map', label: '模型映射', href: '/model-map', ic: 'share', minRole: ROLE.COMMON },
       { id: 'usage', label: '用量统计', href: '/usage', ic: 'bar', minRole: ROLE.COMMON },
-      { id: 'tasks', label: '异步任务', href: '/tasks', ic: 'tasks', minRole: ROLE.COMMON },
     ],
   },
   {
     group: '账户',
     items: [
       { id: 'billing', label: '账单与计费', href: '/billing', ic: 'receipt', minRole: ROLE.COMMON },
-      { id: 'recharge', label: '余额充值', href: '/recharge', ic: 'wallet', minRole: ROLE.COMMON },
     ],
   },
   {
     group: '增长',
     items: [
       { id: 'checkin', label: '每日签到', href: '/checkin', ic: 'calendar', minRole: ROLE.COMMON },
-      { id: 'referral', label: '分销推广', href: '/referral', ic: 'share', minRole: ROLE.COMMON },
     ],
   },
   {
     group: '设置',
     items: [{ id: 'settings', label: '个人设置', href: '/settings', ic: 'settings', minRole: ROLE.COMMON }],
+  },
+  {
+    group: '系统',
+    admin: true,
+    items: [
+      { id: 'ops', label: '系统状态', href: '/admin/ops', ic: 'pulse', minRole: ROLE.ROOT },
+      { id: 'sys', label: '系统设置', href: '/admin/sys-settings', ic: 'settings', minRole: ROLE.ROOT },
+    ],
   },
   {
     group: '管理总览',
@@ -90,14 +97,6 @@ export const NAV: NavGroup[] = [
     items: [
       { id: 'profit', label: '利润分析', href: '/admin/profit', ic: 'pulse', minRole: ROLE.ADMIN },
       { id: 'redeem', label: '兑换码', href: '/admin/redeem', ic: 'ticket', minRole: ROLE.ADMIN },
-    ],
-  },
-  {
-    group: '系统',
-    admin: true,
-    items: [
-      { id: 'ops', label: '系统状态', href: '/admin/ops', ic: 'pulse', minRole: ROLE.ROOT },
-      { id: 'sys', label: '系统设置', href: '/admin/sys-settings', ic: 'settings', minRole: ROLE.ROOT },
     ],
   },
 ];

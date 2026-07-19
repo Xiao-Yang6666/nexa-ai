@@ -186,7 +186,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: color-mix(in oklch, var(--color-surface-sunken) 72%, transparent);
+  background: var(--color-overlay-scrim);
 }
 .modalScrim.on {
   display: flex;
@@ -486,7 +486,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: color-mix(in oklch, var(--color-surface-sunken) 72%, transparent);
+  background: var(--color-overlay-scrim);
 }
 .drawerScrim.on {
   display: block;
@@ -821,5 +821,49 @@
     display: block;
     margin-top: var(--space-1);
     font-family: var(--font-sans);
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .sel,
+  .srch {
+    width: 100%;
+    min-width: 0;
+  }
+  .tableWrapWide table {
+    min-width: 700px;
+  }
+  .tableWrap td:first-child {
+    min-width: 180px;
+  }
+  .tableWrap th:last-child,
+  .tableWrap td:not([colspan]):last-child {
+    width: 88px;
+    min-width: 88px;
+  }
+  .rowActs {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .pager {
+    padding-inline: var(--space-4);
+    line-height: var(--lh-normal);
+  }
+  .drawer {
+    width: 100vw;
+    max-width: 100vw;
+  }
+  .drawerHead,
+  .drawerBody,
+  .drawerFoot {
+    padding-inline: var(--space-4);
+  }
+  .drawerFoot > button {
+    flex: 1;
   }
 }

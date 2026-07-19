@@ -1,1 +1,5 @@
-export { ModelMapPage as default } from '@/features/model';
+import { notFound } from 'next/navigation';
+
+export default function ModelMapRoute() {
+  notFound();
+}

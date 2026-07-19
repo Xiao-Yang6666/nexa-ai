@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { AuthSplitLayout, Accent, LoginForm } from '@/features/account';
+import { AuthSplitLayout, LoginForm } from '@/features/account';
 
 export const metadata: Metadata = {
-  title: '登录 · Nexa·AI',
-  description: '登录你的 Nexa 账号，继续用一个 base_url 直连全球大模型。',
+  title: '登录 · Nexa AI',
+  description: '登录 Nexa AI，继续对话或进入开发者控制台。',
 };
 
 /**
@@ -12,13 +12,7 @@ export const metadata: Metadata = {
  */
 export default function Page() {
   return (
-    <AuthSplitLayout
-      tagline={
-        <>
-          欢迎回来，<Accent>满血直连</Accent>继续
-        </>
-      }
-    >
+    <AuthSplitLayout>
       <LoginForm />
     </AuthSplitLayout>
   );

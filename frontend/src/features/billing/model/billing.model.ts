@@ -7,14 +7,14 @@
  * - React Query hooks 管服务端状态。
  * 客户端零泄露：本域仅触达 self-scope 视图；不读取任何 cost/profit/上游字段。
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { UserLogView, TopUpRequest } from '@/shared/api';
+import { useQuery } from '@tanstack/react-query';
+import type { UserLogView } from '@/shared/api';
 import {
   getSelfAccount,
   getSpendStat,
   getRechargeLogs,
-  createTopUp,
 } from '../api/billing.api';
+import { formatUsd } from './billing-format';
 
 /** quota（积分）→ USD 数值。new-api 惯例 $1 = 500000 quota。 */
 export const QUOTA_PER_USD = 500_000;
@@ -22,7 +22,7 @@ export const QUOTA_PER_USD = 500_000;
 /** quota → "$x.xx" 文案（默认 2 位小数）。 */
 export function quotaToUsd(quota: number | undefined, dec = 2): string {
   const v = (quota ?? 0) / QUOTA_PER_USD;
-  return `$${v.toFixed(dec)}`;
+  return formatUsd(v, dec);
 }
 
 /** quota → USD 数值。 */
@@ -83,15 +83,6 @@ export function toRechargeRecordVM(log: UserLogView): RechargeRecordVM {
   };
 }
 
-/** 档位赠送规则（产品固定）。返回赠送 USD 数值。 */
-export function giftFor(amount: number): number {
-  if (amount >= 1000) return Math.round(amount * 0.12 * 100) / 100;
-  if (amount >= 500) return Math.round(amount * 0.1 * 100) / 100;
-  if (amount >= 100) return Math.round(amount * 0.05 * 100) / 100;
-  if (amount >= 50) return Math.round(amount * 0.04 * 100) / 100;
-  return 0;
-}
-
 /* ── React Query hooks ─────────────────────────────────────────────────── */
 
 /** 本人账户余额查询 hook。 */
@@ -119,16 +110,5 @@ export function useRechargeRecords(page = 1, pageSize = 20) {
     queryKey: ['billing', 'recharge', page, pageSize],
     queryFn: () => getRechargeLogs(page, pageSize),
     select: (data) => (data.items ?? []).map(toRechargeRecordVM),
-  });
-}
-
-/** 充值下单 mutation。 */
-export function useCreateTopUp() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (req: TopUpRequest) => createTopUp(req),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['billing'] });
-    },
   });
 }

@@ -179,6 +179,7 @@ export interface GroupOptionVM {
   name: string;
   /** 分组折扣倍率（×系数） */
   ratio: number;
+  models: string[];
 }
 
 /**
@@ -195,7 +196,8 @@ export function useUserGroups() {
       (data ?? []).map((g) => ({
         code: g.code,
         name: g.name,
-        ratio: Number(g.priceRatio) || 1,
+        ratio: Number(g.price_ratio) || 1,
+        models: (g.models ?? []).filter((model): model is string => Boolean(model?.trim())),
       })),
   });
 }

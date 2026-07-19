@@ -1,1 +1,5 @@
-export { ReferralPage as default } from '@/features/growth';
+import { notFound } from 'next/navigation';
+
+export default function Page() {
+  notFound();
+}

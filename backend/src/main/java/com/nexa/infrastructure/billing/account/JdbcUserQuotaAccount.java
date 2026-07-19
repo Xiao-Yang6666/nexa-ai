@@ -67,7 +67,7 @@ public class JdbcUserQuotaAccount implements UserQuotaAccount {
     @Override
     public void recordConsumption(long userId, Quota amount) {
         int affected = jdbcTemplate.update(
-                "UPDATE users SET quota = quota - ?, used_quota = used_quota + ?, "
+                "UPDATE users SET quota = GREATEST(quota - ?, 0), used_quota = used_quota + ?, "
                         + "request_count = request_count + 1 WHERE id = ? AND deleted_at IS NULL",
                 amount.value(), amount.value(), userId);
         if (affected == 0) {
@@ -101,7 +101,7 @@ public class JdbcUserQuotaAccount implements UserQuotaAccount {
     @Override
     public Quota balanceOf(long userId) {
         Long balance = jdbcTemplate.query(
-                "SELECT quota FROM users WHERE id = ? AND deleted_at IS NULL",
+                "SELECT GREATEST(quota, 0) FROM users WHERE id = ? AND deleted_at IS NULL",
                 rs -> rs.next() ? rs.getLong(1) : null,
                 userId);
         return balance == null ? Quota.ZERO : Quota.of(balance);

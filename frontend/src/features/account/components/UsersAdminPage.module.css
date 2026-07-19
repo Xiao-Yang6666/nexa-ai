@@ -33,6 +33,12 @@
 .grow {
   margin-left: auto;
 }
+.filterScope {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
 
 /* ── BatchBar（React 受控：选中后渲染，故默认 flex） ── */
 .batchbar {
@@ -172,7 +178,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: color-mix(in oklch, var(--color-surface-sunken) 72%, transparent);
+  background: var(--color-overlay-scrim);
 }
 .drawer {
   position: fixed;
@@ -309,5 +315,39 @@
 @media (max-width: 560px) {
   .srch {
     min-width: 140px;
+  }
+  .filterScope {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .tableWrap {
+    position: relative;
+    overscroll-behavior-inline: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .tableWrap th:last-child,
+  .tableWrap td:not([colspan]):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    width: 156px;
+    min-width: 156px;
+    background: var(--color-bg-elevated);
+    box-shadow:
+      -1px 0 0 var(--color-border),
+      -16px 0 22px -20px color-mix(in srgb, var(--color-text) 45%, transparent);
+  }
+
+  .tableWrap th:last-child {
+    z-index: 4;
+    background: var(--color-bg-subtle);
+  }
+
+  .tableWrap tbody tr:hover td:not([colspan]):last-child {
+    background: var(--color-bg-subtle);
   }
 }

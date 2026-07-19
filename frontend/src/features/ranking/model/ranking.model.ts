@@ -5,7 +5,6 @@
  *
  * 数据源：后端真实接口 GET /api/rankings?period=week|month（F-4010 用量快照）。
  * PublicView 口径：只含对外名 A + 聚合用量（quota），绝不含成本/利润/上游模型 B/供应商。
- * 厂商/上下文由 model 域按名解析（modelDisplayMeta），仅用于展示补全。
  *
  * 注：本期排行榜只做「用量榜」（真实日志聚合）。综合/性价比/最快响应三榜及官方价对比
  * 涉及能力分/生成速度/竞品官方价等人工策划数据，运行时无法测得，本期暂不做（见下 TODO）。
@@ -19,7 +18,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@/shared/api';
 import { quotaToUsd, quotaUsdValue } from '@/features/billing';
-import { modelDisplayMeta } from '@/features/model';
 import { getRankings, type RankingPeriod } from '../api/ranking.api';
 
 /** 排行周期（对齐契约 period 枚举）。 */
@@ -37,10 +35,6 @@ export interface RankingRowVM {
   rank: number;
   /** 对外公开名 A */
   modelName: string;
-  /** 厂商（按名解析，展示补全；未命中为「—」） */
-  vendor: string;
-  /** 上下文体量（展示补全；未命中为「—」） */
-  ctx: string;
   /** 聚合用量（quota 原值，售价口径） */
   usedQuota: number;
   /** 聚合用量换算 USD 数值（用于进度条归一） */
@@ -51,20 +45,17 @@ export interface RankingRowVM {
 
 /**
  * RankingPublicView[] → 用量排行 VM 列表。
- * rank 缺省时按下标补；按名解析厂商/上下文（仅展示补全，不含任何敏感字段）。
+ * rank 缺省时按下标补，只保留排行榜接口可证实的数据。
  */
 export function toRankingRowVMs(
   views: { rank?: number; public_model?: string; used_quota_or_count?: number }[],
 ): RankingRowVM[] {
   return views.map((v, i) => {
     const modelName = v.public_model ?? '';
-    const meta = modelDisplayMeta(modelName);
     const usedQuota = typeof v.used_quota_or_count === 'number' ? v.used_quota_or_count : 0;
     return {
       rank: v.rank ?? i + 1,
       modelName,
-      vendor: meta.vendor,
-      ctx: meta.ctx,
       usedQuota,
       usedUsdValue: quotaUsdValue(usedQuota),
       usedUsdLabel: quotaToUsd(usedQuota),

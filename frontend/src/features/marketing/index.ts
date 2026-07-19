@@ -5,5 +5,4 @@ export { PublicShell } from './components/PublicShell';
 export type { PublicShellProps } from './components/PublicShell';
 export { PageHead, Accent } from './components/PageHead';
 export type { PageHeadProps } from './components/PageHead';
-export { FlowingThreads } from './components/FlowingThreads';
 export { HomeHero } from './components/HomeHero';

@@ -4,6 +4,7 @@ import com.nexa.application.model.ListPublicModelsUseCase;
 import com.nexa.application.relay.result.RelayForwardResult;
 import com.nexa.application.relay.RelayForwardUseCase;
 import com.nexa.application.relay.VideoProxyUseCase;
+import com.nexa.domain.relay.exception.InsufficientQuotaException;
 import com.nexa.domain.security.rbac.ActorRole;
 import com.nexa.domain.security.rbac.AuthenticatedActor;
 import com.nexa.interfaces.security.annotation.CurrentActor;
@@ -25,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,6 +59,7 @@ class RelayControllerStreamMvcTest {
                 new RelayController(useCase, listPublicModelsUseCase, videoProxyUseCase);
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new RelayExceptionHandler())
                 .setCustomArgumentResolvers(new StubActorResolver())
                 .build();
     }
@@ -98,6 +101,23 @@ class RelayControllerStreamMvcTest {
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"ok\":true")));
+    }
+
+    @Test
+    @DisplayName("stream:true 零余额 → 403 JSON，而不是预设 SSE 后写出失败")
+    void streamingRequest_withZeroBalanceReturnsJsonError() throws Exception {
+        when(useCase.wantsStream(any())).thenReturn(true);
+        doThrow(new InsufficientQuotaException())
+                .when(useCase).forwardStream(anyString(), any(), any(), any());
+
+        String body = "{\"model\":\"gpt-test\",\"messages\":[],\"stream\":true}";
+        mockMvc.perform(post("/v1/chat/completions")
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("INSUFFICIENT_QUOTA")));
     }
 
     /** 注入桩 Actor（standalone MVC 无安全过滤器，{@code @CurrentActor} 需自定义解析器供值）。 */

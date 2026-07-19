@@ -3,6 +3,8 @@ package com.nexa.application.playground.port;
 import com.nexa.domain.playground.vo.PlaygroundResult;
 import com.nexa.domain.playground.vo.TempTokenContext;
 
+import java.io.OutputStream;
+
 /**
  * Playground 中继执行端口（应用层，DDD §2.3 接口抽象）。
  *
@@ -23,13 +25,26 @@ public interface PlaygroundRelayPort {
      * 以临时令牌上下文走 relay 转发一笔 chat/completions。
      *
      * @param context        临时令牌上下文（{@code playground-<group>}）
-     * @param requestedModel 客户输入模型名 C
-     * @param stream         是否流式
+     * @param username       当前用户名（仅用于 Relay 日志可读性，可空）
      * @param rawBody        客户原始 OpenAI chat/completions 请求体（透传给 relay）
      * @return 透传上游的响应结果（已计费、已落 Log、客户视图脱敏）
      */
     PlaygroundResult forwardChatCompletion(TempTokenContext context,
-                                           String requestedModel,
-                                           boolean stream,
+                                           String username,
                                            byte[] rawBody);
+
+    /**
+     * 以临时令牌上下文走 relay 流式转发一笔 chat/completions。
+     *
+     * <p>实现必须把上游 SSE 逐块写入 {@code sink}，不得在内存中缓冲完整响应。</p>
+     *
+     * @param context  临时令牌上下文（{@code playground-<group>}）
+     * @param username 当前用户名（仅用于 Relay 日志可读性，可空）
+     * @param rawBody  客户原始 OpenAI chat/completions 请求体
+     * @param sink     客户 SSE 输出流
+     */
+    void forwardChatCompletionStream(TempTokenContext context,
+                                     String username,
+                                     byte[] rawBody,
+                                     OutputStream sink);
 }

@@ -8,6 +8,7 @@ import com.nexa.domain.billing.vo.Quota;
 import com.nexa.domain.model.model.PublicModel;
 import com.nexa.domain.model.repository.PublicModelRepository;
 import com.nexa.domain.relay.exception.InvalidRelayParameterException;
+import com.nexa.domain.relay.exception.InsufficientQuotaException;
 import com.nexa.domain.relay.exception.ModelGroupAccessDeniedException;
 import com.nexa.domain.relay.exception.NoAvailableChannelException;
 import com.nexa.domain.relay.exception.UpstreamException;
@@ -190,6 +191,9 @@ public class RelayForwardUseCase {
         // ③' 模型组访问闸门（REQ-05）：模型不在分组勾选列表 / 私有组未授权 → 403，挡在选渠/计费之前（不放行、不扣费）。
         enforceModelGroupAccess(authContext, resolution.resolvedPublic());
 
+        // ③'' 零余额闸门：在选账号和调用上游前拒绝，避免余额耗尽后继续产生新消费。
+        ensurePositiveBalance(authContext);
+
         // ④⑤ 选账号 + 协议转换 + 调上游，按 RL-3 状态码重试/禁用包进重试循环（REQ-09）。
         // 计费⑥⑦/结算⑦'/消费 Log⑨ 仅在最终成功的账号上执行（循环外成功路径），
         // 错误 Log（Type=5）每次失败都记，AutoBan 命中即禁用——不破坏既有成功路径语义。
@@ -342,6 +346,9 @@ public class RelayForwardUseCase {
 
         // ③' 模型组访问闸门（REQ-05）：模型不在分组勾选列表 / 私有组未授权 → 403（流式同样在写出任何 chunk 前拦截）。
         enforceModelGroupAccess(authContext, resolution.resolvedPublic());
+
+        // ③'' 零余额闸门：必须在写出首个 SSE chunk、调用上游之前完成。
+        ensurePositiveBalance(authContext);
 
         ProtocolFormat inFmt = dispatch.format();
         java.util.Set<Long> triedAccountIds = new java.util.HashSet<>();
@@ -735,10 +742,18 @@ public class RelayForwardUseCase {
         }
     }
 
+    /** 在任何上游调用前拒绝余额为零的用户。 */
+    private void ensurePositiveBalance(RelayAuthContext authContext) {
+        Quota balance = userQuotaAccount.balanceOf(authContext.userId());
+        if (balance == null || balance.isZero()) {
+            throw new InsufficientQuotaException();
+        }
+    }
+
     /**
      * 响应后一次性结算扣减（最小闭环）：按真实 usage 算得的 {@code quota_sell} 扣用户余额。
      *
-     * <p>TODO REQ-05 完整：本期无选渠预扣，直接响应后扣售价一次（不做余额下限/欠费保护）。完整的
+     * <p>TODO REQ-05 完整：本期无选渠预扣，直接响应后扣售价一次，持久化余额最低结算到 0。完整的
      * 「选渠后 PreConsume 预扣 + 响应后多退少补 SettleBilling」分段结算待后续接入（§6 第8-9/19步）。
      * 成本/利润不参与扣减（仅落 Log 经营分析），客户只被扣 quota_sell（售价）。</p>
      */

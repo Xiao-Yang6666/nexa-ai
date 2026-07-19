@@ -129,27 +129,21 @@ const TASKS: TaskUserView[] = [
 
 /** 候选模型 A 全集（公开名，绝不含 B）——对齐 /api/user/self/model_aliases/candidates。 */
 const CANDIDATE_MODELS: string[] = [
-  'opus-4.8', 'opus-4.8-增强', 'opus-4.8-经济',
-  'gpt-4o', 'gpt-4o-mini', 'gpt-4.5',
-  'gemini-2.5-pro', 'gemini-2.5-flash',
-  'deepseek-v3', 'deepseek-r1',
-  'claude-3-5-sonnet', 'claude-3-opus',
-  'qwen-max', 'qwen-plus',
+  'gpt-5.6',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-5.6-luna',
 ];
 
 /** 用户模型映射桩（user + group 两作用域共存于一表，scope_type 区分）。 */
 let aliases: UserModelAliasUserView[] = [
-  { id: 1, scope_type: 'user', scope_id: '10086', alias: 'claude-3-5-sonnet', target: 'opus-4.8-经济', enabled: true, created_time: 1_749_000_000 },
-  { id: 2, scope_type: 'user', scope_id: '10086', alias: 'my-gpt', target: 'gpt-4o', enabled: true, created_time: 1_749_000_000 },
-  { id: 3, scope_type: 'user', scope_id: '10086', alias: 'gpt-4.5', target: 'gpt-4.5', enabled: false, created_time: 1_749_000_000 },
-  { id: 4, scope_type: 'user', scope_id: '10086', alias: 'team-fast', target: 'gpt-4o-mini', enabled: true, created_time: 1_749_000_000 },
-  { id: 5, scope_type: 'user', scope_id: '10086', alias: 'legacy-opus', target: 'opus-4.8', enabled: true, created_time: 1_749_000_000 },
-  { id: 6, scope_type: 'group', scope_id: 'vip', alias: 'default-chat', target: 'opus-4.8-增强', enabled: true, created_time: 1_749_000_000 },
-  { id: 7, scope_type: 'group', scope_id: 'vip', alias: 'embed-model', target: 'gpt-4o-mini', enabled: true, created_time: 1_749_000_000 },
-  { id: 8, scope_type: 'group', scope_id: 'vip', alias: 'analytics-llm', target: 'deepseek-v3', enabled: true, created_time: 1_749_000_000 },
+  { id: 1, scope_type: 'user', scope_id: '10086', alias: 'default-chat', target: 'gpt-5.6', enabled: true, created_time: 1_749_000_000 },
+  { id: 2, scope_type: 'user', scope_id: '10086', alias: 'analysis', target: 'gpt-5.6-sol', enabled: true, created_time: 1_749_000_000 },
+  { id: 3, scope_type: 'group', scope_id: 'vip', alias: 'team-route', target: 'gpt-5.6-terra', enabled: true, created_time: 1_749_000_000 },
+  { id: 4, scope_type: 'group', scope_id: 'vip', alias: 'long-context', target: 'gpt-5.6-luna', enabled: false, created_time: 1_749_000_000 },
 ];
 
-let nextAliasId = 9;
+let nextAliasId = 5;
 
 function parseBody(init: RequestInit | undefined): unknown {
   if (typeof init?.body === 'string') {
@@ -264,8 +258,8 @@ export const CONSOLE_EXACT_ROUTES: Record<string, ExactHandler> = {
   // GET /api/token/ → 令牌列表（分页，key 脱敏）
   'GET /api/token/': () => {
     const items: TokenUserView[] = [
-      { id: 1, name: '生产环境', key: 'sk-nexa-a91f****', status: 1, remain_quota: 4_000_000, used_quota: 1_000_000, unlimited_quota: false, expired_time: -1, group: 'vip', model_limits_enabled: false, model_limits: '', allow_ips: '', cross_group_retry: false, accessed_time: Math.floor(Date.now() / 1000) - 300, created_time: 1_735_000_000 },
-      { id: 2, name: '测试环境', key: 'sk-nexa-7c20****', status: 1, remain_quota: 500_000, used_quota: 500_000, unlimited_quota: false, expired_time: -1, group: 'free', model_limits_enabled: false, model_limits: '', allow_ips: '', cross_group_retry: false, accessed_time: Math.floor(Date.now() / 1000) - 3600, created_time: 1_735_000_000 },
+      { id: 1, name: '生产环境', key: 'sk-...a91f', status: 1, remain_quota: 4_000_000, used_quota: 1_000_000, unlimited_quota: false, expired_time: -1, group: 'vip', model_limits_enabled: false, model_limits: '', allow_ips: '', cross_group_retry: false, accessed_time: Math.floor(Date.now() / 1000) - 300, created_time: 1_735_000_000 },
+      { id: 2, name: '测试环境', key: 'sk-...7c20', status: 1, remain_quota: 500_000, used_quota: 500_000, unlimited_quota: false, expired_time: -1, group: 'free', model_limits_enabled: false, model_limits: '', allow_ips: '', cross_group_retry: false, accessed_time: Math.floor(Date.now() / 1000) - 3600, created_time: 1_735_000_000 },
     ];
     return json({ success: true, data: { items, total: items.length, page: 1, page_size: 20 } });
   },
@@ -275,7 +269,7 @@ export const CONSOLE_EXACT_ROUTES: Record<string, ExactHandler> = {
     const created: TokenUserView = {
       id: 99,
       name: b.name ?? '新密钥',
-      key: 'sk-nexa-xxxx****',
+      key: 'sk-...xxxx',
       status: 1,
       remain_quota: b.unlimited_quota ? 0 : (b.remain_quota ?? 500_000),
       unlimited_quota: b.unlimited_quota ?? false,
@@ -296,8 +290,8 @@ export const CONSOLE_EXACT_ROUTES: Record<string, ExactHandler> = {
   // GET /api/log/self → 本人调用明细（分页；契约已剔除 cost/profit/B/供应商）
   'GET /api/log/self': () => {
     const items: UserLogView[] = [
-      { id: 1, created_at: Math.floor(Date.now() / 1000) - 300, type: 2, content: '', token_name: '生产环境', model_name: 'opus-4.8', requested_model: 'opus-4.8', resolved_public_model: 'opus-4.8', group: 'vip', prompt_tokens: 1820, completion_tokens: 642, quota: 23_100, use_time: 1340, is_stream: false, ip: '10.4.21.8', user_agent: 'OpenAI-Python/1.54.3', request_id: 'req_8f2a91c4', inbound_protocol: 'openai', upstream_protocol: 'openai', protocol_converted: false },
-      { id: 2, created_at: Math.floor(Date.now() / 1000) - 600, type: 2, content: '', token_name: '生产环境', model_name: 'gpt-4o', requested_model: 'gpt-4o', resolved_public_model: 'gpt-4o', group: 'vip', prompt_tokens: 3120, completion_tokens: 880, quota: 18_800, use_time: 1620, is_stream: false, ip: '10.4.21.8', user_agent: 'OpenAI-Python/1.54.3', request_id: 'req_9e2d77f0', inbound_protocol: 'openai', upstream_protocol: 'openai', protocol_converted: false },
+      { id: 1, created_at: Math.floor(Date.now() / 1000) - 300, type: 2, content: '', token_name: '生产环境', model_name: 'gpt-5.6', requested_model: 'gpt-5.6', resolved_public_model: 'gpt-5.6', group: 'vip', prompt_tokens: 1820, completion_tokens: 642, quota: 23_100, use_time: 1340, is_stream: false, ip: '10.4.21.8', user_agent: 'OpenAI-Python/1.54.3', request_id: 'req_8f2a91c4', inbound_protocol: 'openai', upstream_protocol: 'openai', protocol_converted: false },
+      { id: 2, created_at: Math.floor(Date.now() / 1000) - 600, type: 2, content: '', token_name: '生产环境', model_name: 'gpt-5.6-sol', requested_model: 'gpt-5.6-sol', resolved_public_model: 'gpt-5.6-sol', group: 'vip', prompt_tokens: 3120, completion_tokens: 880, quota: 18_800, use_time: 1620, is_stream: false, ip: '10.4.21.8', user_agent: 'OpenAI-Python/1.54.3', request_id: 'req_9e2d77f0', inbound_protocol: 'openai', upstream_protocol: 'openai', protocol_converted: false },
     ];
     return json({ success: true, data: { items, total: items.length } });
   },

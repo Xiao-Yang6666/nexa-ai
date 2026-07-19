@@ -4,5 +4,5 @@
  */
 export { DashboardPage } from './components/DashboardPage';
 export { AdminDashboardPage } from './components/AdminDashboardPage';
-export { useKpi } from './model/dashboard.model';
-export type { KpiVM } from './model/dashboard.model';
+export { useDashboard } from './model/dashboard.model';
+export type { DashboardVM } from './model/dashboard.model';

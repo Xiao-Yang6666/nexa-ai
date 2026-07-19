@@ -1,1 +1,5 @@
-export { TasksPage as default } from '@/features/relay';
+import { notFound } from 'next/navigation';
+
+export default function Page() {
+  notFound();
+}

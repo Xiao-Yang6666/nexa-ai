@@ -4,17 +4,12 @@
  */
 export { PricingPage } from './components/PricingPage';
 export { BillingPage } from './components/BillingPage';
-export { RechargePage } from './components/RechargePage';
-export { usePricing, toPriceRowVM, toPriceRowVMs } from './model/pricing.model';
-export type { PriceRowVM } from './model/pricing.model';
-export { MODES, PLANS, FAQ } from './model/pricing-content';
-export type { BillingMode, ModeCard, PlanCard, FaqItem } from './model/pricing-content';
+export { usePricing, toPriceRowVM, toPriceRowVMs, toPricingPageVM } from './model/pricing.model';
+export type { GroupPriceVM, PriceRowVM, PricingPageVM } from './model/pricing.model';
 export {
   useBalance,
   useMonthSpend,
   useRechargeRecords,
-  useCreateTopUp,
-  giftFor,
   quotaToUsd,
   quotaUsdValue,
 } from './model/billing.model';

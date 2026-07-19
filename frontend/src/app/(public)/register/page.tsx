@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { AuthSplitLayout, Accent, RegisterForm } from '@/features/account';
+import { AuthSplitLayout, RegisterForm } from '@/features/account';
 
 export const metadata: Metadata = {
-  title: '注册 · Nexa·AI',
-  description: '几秒注册 Nexa 账号，即刻用一个 base_url 直连 OpenAI / Anthropic / Google / DeepSeek。',
+  title: '注册 · Nexa AI',
+  description: '创建 Nexa AI 账号，通过统一入口调用模型广场当前上架的模型。',
 };
 
 /**
@@ -12,13 +12,7 @@ export const metadata: Metadata = {
  */
 export default function Page() {
   return (
-    <AuthSplitLayout
-      tagline={
-        <>
-          开始用 Nexa <Accent>直连全球大模型</Accent>
-        </>
-      }
-    >
+    <AuthSplitLayout>
       <RegisterForm />
     </AuthSplitLayout>
   );

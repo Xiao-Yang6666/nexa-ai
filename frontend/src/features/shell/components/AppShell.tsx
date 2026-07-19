@@ -1,16 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 // 从 account model 叶子模块导入（非 barrel）：打破 account↔shell 循环依赖。
 import { useSelf, useLogout, ROLE, roleLabel } from '@/features/account/model/account.model';
 import { quotaToUsd } from '@/features/billing/model/billing.model';
+import { usePublicCapabilities } from '../model/public-capabilities.model';
 import { NAV } from '../nav-tree';
 import styles from './AppShell.module.css';
 
 /* ── 线性 stroke 图标库（24x24，stroke:currentColor）。合并自 S6 console/admin shell ── */
 const ICONS: Record<string, ReactNode> = {
+  chat: (<><path d="M21 12a8 8 0 0 1-8 8H6l-3 2 1-5a9 9 0 1 1 17-5z" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></>),
   gauge: (<><path d="M12 14l3-3" /><path d="M3.5 18a9 9 0 1 1 17 0" /><circle cx="12" cy="14" r="1.4" /></>),
   key: (<><circle cx="7.5" cy="15.5" r="3.5" /><path d="M10 13l8-8" /><path d="M15 5l3 3" /><path d="M17 7l2-2" /></>),
   bar: (<><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M21 20H3" /></>),
@@ -88,6 +91,7 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
   const pathname = usePathname();
   const router = useRouter();
   const self = useSelf();
+  const publicCapabilities = usePublicCapabilities();
   const logout = useLogout();
 
   // 侧栏挂载时同步回填上次滚动量（避免切页跳回顶部）；滚动时持续记录。
@@ -108,6 +112,17 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
     return () => document.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!open && !menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, menuOpen]);
+
   // 退出登录：清后端会话 + 缓存（hook onSettled removeQueries），完成后跳登录页。
   function handleLogout() {
     setMenuOpen(false);
@@ -126,7 +141,11 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
   // 单一数据源按角色过滤：去掉 minRole 高于本人的项，丢弃过滤后变空的分组。
   const visibleNav = NAV.map((grp) => ({
     ...grp,
-    items: grp.items.filter((it) => currentRole >= it.minRole),
+    items: grp.items.filter((it) => {
+      if (currentRole < it.minRole) return false;
+      if (it.id === 'checkin') return publicCapabilities.data?.checkinEnabled === true;
+      return true;
+    }),
   })).filter((grp) => grp.items.length > 0);
   const nav = currentRole >= ROLE.ADMIN
     ? [
@@ -144,12 +163,28 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
   return (
     <>
       <header className={styles.top}>
-        <button className={styles.burger} aria-label="菜单" onClick={() => setOpen((v) => !v)}>
+        <button
+          className={styles.burger}
+          aria-label={open ? '关闭菜单' : '打开菜单'}
+          aria-expanded={open}
+          aria-controls="app-navigation"
+          onClick={() => setOpen((v) => !v)}
+        >
           <Icon name="tasks" />
         </button>
-        <Link className={styles.logo} href={homeHref}>
-          <span className={styles.logoSq}>N</span>
-          <span>Nexa·AI</span>
+        <Link className={styles.logo} href={homeHref} aria-label="Nexa AI 工作台首页">
+          <Image
+            className={styles.logoSq}
+            src="/images/brand/nexa-mark.svg"
+            alt=""
+            width={30}
+            height={30}
+            priority
+          />
+          <span className={styles.wordmark}>
+            <strong>Nexa</strong>
+            <span className={styles.logoAi}>AI</span>
+          </span>
         </Link>
         <div className={styles.topRight}>
           <div className={styles.userWrap} ref={userRef}>
@@ -207,7 +242,12 @@ export function AppShell({ activeId, title, crumb, actions, userName, children }
         </div>
       </header>
 
-      <aside ref={sideRef} onScroll={onSideScroll} className={`${styles.side} ${open ? styles.open : ''}`}>
+      <aside
+        id="app-navigation"
+        ref={sideRef}
+        onScroll={onSideScroll}
+        className={`${styles.side} ${open ? styles.open : ''}`}
+      >
         {nav.map((grp) => (
           <div
             key={grp.group}
