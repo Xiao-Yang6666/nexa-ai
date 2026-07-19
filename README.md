@@ -2,24 +2,32 @@
 
 AI 网关 SaaS 平台。全栈单仓：`backend/`（Spring Boot）+ `frontend/`（Next.js）。
 
+Windows 本地开发可直接运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-start.ps1
+```
+
+完整的启停、环境变量和故障排查说明见 [本地开发启动指南](docs/local-development.md)。
+
 ## 结构
 
 ```
 .
-├── backend/    # Maven reactor: nexa-common 公共组件 + nexa-service Spring Boot 服务
+├── backend/    # Spring Boot 后端（单 Maven 模块）
 └── frontend/   # Next.js 14 + React + TypeScript + TanStack Query
 ```
 
 ## 后端
 
-技术栈：Spring Boot 3.2、Java 21（虚拟线程）、JPA/Hibernate 6、PostgreSQL、Flyway。后端已拆为两个 Maven 模块：`nexa-common` 提供共享内核、统一响应、全局异常处理和安全公共构件；`nexa-service` 是业务 Spring Boot 服务并通过 Maven 依赖引用公共组件。
+技术栈：Spring Boot 3.2、Java 21（虚拟线程）、MyBatis-Plus、PostgreSQL、Redis、Flyway。后端当前是单 Maven 模块，按领域边界组织代码。
 
 ```bash
 cd backend
 cp .env.example .env                     # 填入真实数据库/密钥
 # export 环境变量后启动（maven）
-mvn -pl nexa-service -am spring-boot:run # 默认 :8080，Flyway 自动建表
-mvn test                                 # reactor 全量单元测试
+mvn spring-boot:run                      # 默认 :8080，Flyway 自动建表
+mvn test                                 # 后端全量测试
 ```
 
 环境变量见 `backend/.env.example`（数据库、JWT 密钥、AES 加密密钥、CORS 白名单）。

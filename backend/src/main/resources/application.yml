@@ -28,7 +28,7 @@ spring:
       idle-timeout: 60000                       # 空闲 60s 即回收，防止僵尸 idle 连接堆积
       max-lifetime: 600000                      # 连接最长存活 10min，强制轮换
       keepalive-time: 30000                     # 30s 探活，及时剔除已断连接
-      connection-timeout: 30000                 # 取连接超时 30s
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000} # 取连接超时；本地隧道异常时快速失败
 
   # --- JPA / Hibernate 已移除 ---
   # 持久化层已从 Spring Data JPA / Hibernate 全量迁移到 MyBatis-Plus（见下方 mybatis-plus 配置块）。
