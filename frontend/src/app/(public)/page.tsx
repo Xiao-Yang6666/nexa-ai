@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { PublicShell, HomeHero } from '@/features/marketing';
 
 export const metadata: Metadata = {
-  title: 'Nexa AI - 和你需要的模型对话',
+  title: 'Nexa AI - 一个入口，连接更合适的模型',
   description:
-    '在网页中直接开始对话，也可通过兼容协议接入当前模型目录。',
+    '统一接入 OpenAI 与 Anthropic 兼容协议，智能路由模型，也可直接在网页中开始 AI 对话。',
 };
 
 /**

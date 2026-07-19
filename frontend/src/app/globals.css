@@ -1,5 +1,4 @@
 @import '../shared/ui/styles/tokens.css';
-@import '../features/account/components/auth.global.css';
 @import '../features/docs/styles/docs-shell.css';
 
 html,
@@ -11,6 +10,89 @@ body {
 
 html {
   background: var(--color-bg);
+}
+
+html[data-public-page='1'] {
+  color-scheme: light;
+  --public-bg: #faf9f5;
+  --public-panel: #ffffff;
+  --public-text: #171714;
+  --public-text-2: #4f514f;
+  --public-muted: #737670;
+  --public-line: #deded8;
+  --public-line-strong: #c9cac3;
+  --public-shadow: rgb(35 37 32 / 9%);
+  --white: #faf9f5;
+  --surface: #f2f1ec;
+  --surface-2: #f4f3ee;
+  --ink: #171714;
+  --ink-2: #4f514f;
+  --muted: #737670;
+  --rule: #deded8;
+  --color-bg: #faf9f5;
+  --color-bg-subtle: #f2f1ec;
+  --color-bg-elevated: #ffffff;
+  --color-surface-sunken: #ecebe6;
+  --color-border: #deded8;
+  --color-border-strong: #c9cac3;
+  --color-text: #171714;
+  --color-text-secondary: #4f514f;
+  --color-text-muted: #737670;
+  --hd-bg: #faf9f5;
+  --hd-bg2: #f2f1ec;
+  --hd-text: #171714;
+  --hd-muted: #737670;
+  --hd-line: #deded8;
+  --hd-glass: #f4f3ee;
+  --hd-glass-strong: #ecebe6;
+  background: var(--public-bg);
+}
+
+html[data-public-page='1'][data-public-theme='dark'] {
+  color-scheme: dark;
+  --public-bg: #171714;
+  --public-panel: #1c1c19;
+  --public-text: #f2f0e9;
+  --public-text-2: #c1c0b7;
+  --public-muted: #8f9088;
+  --public-line: #33342f;
+  --public-line-strong: #454640;
+  --public-shadow: rgb(0 0 0 / 28%);
+  --white: #171714;
+  --surface: #1f201c;
+  --surface-2: #1c1c19;
+  --ink: #f2f0e9;
+  --ink-2: #c1c0b7;
+  --muted: #8f9088;
+  --rule: #33342f;
+  --blue: #6f91ff;
+  --blue-hover: #8da7ff;
+  --blue-pale: #222c4d;
+  --color-primary-50: #222c4d;
+  --color-primary-100: #293760;
+  --color-primary-500: #6f91ff;
+  --color-primary-600: #8da7ff;
+  --color-primary-700: #a9bcff;
+  --color-primary-fg: #111217;
+  --color-bg: #171714;
+  --color-bg-subtle: #1f201c;
+  --color-bg-elevated: #23231f;
+  --color-surface-sunken: #121310;
+  --color-border: #33342f;
+  --color-border-strong: #454640;
+  --color-text: #f2f0e9;
+  --color-text-secondary: #c1c0b7;
+  --color-text-muted: #8f9088;
+  --color-overlay-scrim: rgb(0 0 0 / 56%);
+  --color-info-bg: #202d4f;
+  --color-info-fg: #b5c6ff;
+  --hd-bg: #171714;
+  --hd-bg2: #1f201c;
+  --hd-text: #f2f0e9;
+  --hd-muted: #8f9088;
+  --hd-line: #33342f;
+  --hd-glass: #1f201c;
+  --hd-glass-strong: #292a25;
 }
 
 body {
@@ -36,6 +118,8 @@ body[data-docs='1'] {
   color: var(--color-text);
   font-family: var(--font-sans);
 }
+
+body[data-public='1'] { background: var(--public-bg); }
 
 .public-theme,
 .docs-theme {

@@ -10,9 +10,17 @@ import { useEffect, type ReactNode } from 'react';
  */
 export default function PublicLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-public-page', '1');
+    if (!root.hasAttribute('data-public-theme')) {
+      const saved = window.localStorage.getItem('nexa-public-theme');
+      const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      root.setAttribute('data-public-theme', saved === 'light' || saved === 'dark' ? saved : preferred);
+    }
     document.body.setAttribute('data-public', '1');
     return () => {
       document.body.removeAttribute('data-public');
+      root.removeAttribute('data-public-page');
     };
   }, []);
 

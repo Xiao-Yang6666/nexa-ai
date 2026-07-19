@@ -1,43 +1,51 @@
+.shellRoot {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+}
+
 .bar {
   position: sticky;
   top: 0;
   z-index: 40;
   border-bottom: 1px solid var(--rule);
-  background: rgb(255 255 255 / 94%);
+  background: color-mix(in srgb, var(--public-bg) 94%, transparent);
   transition: background var(--dur-2), box-shadow var(--dur-2);
 }
 
-.scrolled { box-shadow: 0 4px 16px rgb(11 18 32 / 5%); }
+.scrolled { box-shadow: 0 4px 18px var(--public-shadow); }
+
+.shellWrap { width: 100%; padding-inline: clamp(24px, 2.2vw, 36px); }
 
 .in {
   display: flex;
   align-items: center;
-  gap: var(--space-7);
-  height: 70px;
+  gap: 28px;
+  height: 56px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--ink);
-  font-size: 1.2rem;
+  font-size: 1.08rem;
   font-weight: 760;
   letter-spacing: 0;
 }
 
-.brandMark { position: relative; width: 20px; height: 20px; flex: 0 0 20px; }
-.brandMark i { position: absolute; width: 6px; height: 6px; background: var(--ink); }
+.brandMark { position: relative; width: 18px; height: 18px; flex: 0 0 18px; }
+.brandMark i { position: absolute; width: 5px; height: 5px; background: var(--ink); }
 .brandMark i:nth-child(1) { top: 0; left: 0; }
 .brandMark i:nth-child(2) { bottom: 0; left: 0; }
-.brandMark i:nth-child(3) { top: 7px; left: 7px; background: var(--blue); }
+.brandMark i:nth-child(3) { top: 6.5px; left: 6.5px; background: var(--blue); }
 .brandMark i:nth-child(4) { top: 0; right: 0; }
 .brandMark i:nth-child(5) { right: 0; bottom: 0; }
 
 .links {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: 24px;
   height: 100%;
 }
 
@@ -73,14 +81,30 @@
 .cta {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  margin-left: auto;
+  gap: 8px;
 }
+
+.themeToggle {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  flex: 0 0 36px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--dur-2), color var(--dur-2), border-color var(--dur-2);
+}
+.themeToggle:hover { border-color: var(--rule); background: var(--surface-2); color: var(--ink); }
+.themeToggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 
 .toggle {
   display: none;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   margin-left: auto;
   flex-direction: column;
   align-items: center;
@@ -104,7 +128,7 @@
   overflow: hidden;
   flex-direction: column;
   padding: 0 var(--space-4);
-  background: var(--white);
+  background: var(--public-bg);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -121,7 +145,7 @@
 }
 .mobile > a.active { color: var(--blue); }
 .open .mobile {
-  max-height: calc(100dvh - 70px);
+  max-height: calc(100dvh - 56px);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--rule);
   opacity: 1;
@@ -132,7 +156,11 @@
 .mobileCta { padding-top: var(--space-3); }
 
 .foot {
-  padding: var(--space-7) 0;
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  padding: 8px 0;
+  margin-top: auto;
   border-top: 1px solid var(--rule);
   background: var(--surface-2);
 }
@@ -140,25 +168,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: 16px;
   flex-wrap: wrap;
   color: var(--muted);
-  font-size: var(--text-body-sm);
+  font-size: 11px;
 }
-.footLinks { display: flex; gap: var(--space-5); flex-wrap: wrap; }
+.footLinks { display: flex; gap: 20px; flex-wrap: wrap; }
 .footLinks a { color: var(--ink-2); }
 .footLinks a:hover { color: var(--blue); }
 
 .brand:focus-visible,
 .links a:focus-visible,
+.themeToggle:focus-visible,
 .toggle:focus-visible,
 .mobile a:focus-visible,
 .footLinks a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  .in { height: 62px; }
+  .shellWrap { padding-inline: 16px; }
+  .in { height: 56px; gap: 10px; }
   .cta, .links { display: none; }
   .toggle, .mobile { display: flex; }
-  .footIn { align-items: flex-start; flex-direction: column; }
-  .footLinks { gap: var(--space-4); }
+  .themeToggle { margin-left: auto; }
+  .toggle { margin-left: 0; }
+  .foot { min-height: 0; padding: 13px 0; }
+  .footIn { align-items: flex-start; gap: 8px; flex-direction: column; }
+  .footLinks { gap: 14px; }
 }
